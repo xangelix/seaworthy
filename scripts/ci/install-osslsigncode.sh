@@ -16,9 +16,10 @@
 # (official Arch packages: cmake gcc openssl zlib). With OpenSSL 3,
 # osslsigncode timestamps through OpenSSL's own HTTP client, so no curl.
 #
-# The source is GitHub's archive of the release tag: the project publishes
-# no source tarball or Linux binary. Its SHA-512 matches the one the AUR
-# package pins, checked independently when the pin was set.
+# The source is GitHub's archive of the release tag, the source the AUR
+# package builds too (since 2.15 the project also publishes signed source
+# tarballs and Linux binaries). Its SHA-512 matches the one the AUR package
+# pins, checked independently when the pin was set.
 #
 # Bumping the pin: take the new tag's archive URL, check its SHA-512
 # against the AUR PKGBUILD's sha512sums, pin its SHA-256 here, and run
@@ -26,9 +27,9 @@
 # SEAWORTHY_REQUIRE_PACKAGE_TOOLS=1.
 set -euo pipefail
 
-OSSLSIGNCODE_VERSION="2.14"
+OSSLSIGNCODE_VERSION="2.16"
 OSSLSIGNCODE_URL="https://github.com/mtrojnar/osslsigncode/archive/refs/tags/${OSSLSIGNCODE_VERSION}.tar.gz"
-OSSLSIGNCODE_SHA256="0f033fd6069387d2e489fbd2187e62f624764eb8c2758ee94e3e793e5150b5c5"
+OSSLSIGNCODE_SHA256="c8fce7cdb0f1643d98a6689cb3106fda8265f17014fd7912856c9473f9b141a7"
 
 top="$(git rev-parse --show-toplevel)" ||
     { echo "install-osslsigncode: git can't read this checkout (above): run inside it" >&2; exit 1; }

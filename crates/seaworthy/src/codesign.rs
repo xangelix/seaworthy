@@ -33,6 +33,7 @@
 //! `rpm --delsign` or dropping the certificate table recovers them.
 
 use std::path::{Path, PathBuf};
+use std::process::Command;
 use std::time::Duration;
 
 use crate::DistError;
@@ -200,13 +201,53 @@ pub fn verify_authenticode(
     file: &Path,
     ca: Option<&Path>,
 ) -> Result<String, DistError> {
+    run_ok(
+        &mut verify_command(tool, file, ca),
+        "Authenticode verification",
+        VERIFY_TIMEOUT,
+    )
+}
+
+/// The `osslsigncode verify` command of [`verify_authenticode`].
+fn verify_command(tool: &Path, file: &Path, ca: Option<&Path>) -> Command {
     let mut command = crate::process::tool(tool);
     command.arg("verify");
     if let Some(ca) = ca {
         command.arg("-CAfile").arg(ca).arg("-TSA-CAfile").arg(ca);
     }
     command.arg("-in").arg(file);
-    run_ok(&mut command, "Authenticode verification", VERIFY_TIMEOUT)
+    command
+}
+
+/// [`verify_authenticode`]'s report whatever the exit status, with why it
+/// failed when it did (the program, its exit status and what it printed,
+/// as [`run_ok`] says it).
+///
+/// # Errors
+/// [`DistError::Tool`] when osslsigncode can't run or doesn't finish.
+fn authenticode_report(
+    tool: &Path,
+    file: &Path,
+    ca: Option<&Path>,
+) -> Result<(String, Option<String>), DistError> {
+    let what = "Authenticode verification";
+    let finished = crate::process::run(
+        &mut verify_command(tool, file, ca),
+        what,
+        None,
+        VERIFY_TIMEOUT,
+        1 << 20,
+    )?;
+    let report = String::from_utf8_lossy(&finished.stdout).into_owned();
+    let failure = (!finished.status.success()).then(|| {
+        format!(
+            "{} ({what}) failed ({}): {}",
+            tool.display(),
+            finished.status,
+            finished.shown()
+        )
+    });
+    Ok((report, failure))
 }
 
 /// Whether an `osslsigncode verify` report says a timestamp failed to
@@ -826,16 +867,20 @@ impl Pins {
         trust: &Path,
         key: &str,
     ) -> Result<(), DistError> {
-        let report = verify_authenticode(&self.osslsigncode, file, Some(trust)).map_err(|e| {
+        let refused = |why: String| {
             DistError::Sign(format!(
-                "{}: the Authenticode signature doesn't verify to {} ({e})",
+                "{}: the Authenticode signature doesn't verify to {} ({why})",
                 file.display(),
                 trust.display()
             ))
-        })?;
-        // osslsigncode reports a timestamp that doesn't verify but still
-        // exits 0 while the signer's certificate is valid: a short-lived
-        // one (Azure Trusted Signing's lasts three days) would then stop
+        };
+        let (report, failure) = authenticode_report(&self.osslsigncode, file, Some(trust))
+            .map_err(|e| refused(e.to_string()))?;
+        // A timestamp that doesn't verify is named as the refusal, whatever
+        // the exit status: osslsigncode 2.15 and later fail the whole
+        // verification for it, and 2.14 still exited 0 while the signer's
+        // certificate was valid. Without its timestamp a short-lived
+        // certificate (Azure Trusted Signing's lasts three days) stops
         // verifying days after the release.
         if timestamp_failed(&report) {
             return Err(DistError::Sign(format!(
@@ -843,6 +888,9 @@ impl Pins {
                 file.display(),
                 trust.display()
             )));
+        }
+        if let Some(failure) = failure {
+            return Err(refused(DistError::Tool(failure).to_string()));
         }
         match signer_subject(&report) {
             Some(found) if found == subject => Ok(()),

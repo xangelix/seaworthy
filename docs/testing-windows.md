@@ -45,7 +45,7 @@ leaves a bundle for the lanes:
 
 1. **Pinned tools**, each checked against its SHA-256 before it runs: WiX 5.0.2 from its MSI
    (the version the CLI and the GitLab template build with, MS-RL; the hash matches WiX's
-   published metadata), osslsigncode 2.14 from its Windows release (the hash GitHub records for
+   published metadata), osslsigncode 2.16 from its Windows release (the hash GitHub records for
    the asset). The FIPS variant adds NASM 2.16.03 from nasm.us (which publishes no checksums;
    the pinned hash matches the one Scoop recorded for the same file independently) and checks
    that CMake, Go, Ninja and Visual Studio's clang (libclang, for bindgen) are on the image,

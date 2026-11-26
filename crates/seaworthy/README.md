@@ -192,7 +192,7 @@ A library caller that never publishes takes `default-features = false`.
 - **To package:** nFPM 2.49.0 for deb, rpm and pacman; WiX v5.0.2 for the MSI (on Windows, or under
   Wine for local checks); macOS's own `codesign`, `hdiutil`, `pkgbuild` and `productbuild` for the
   macOS outputs, so those package on a Mac.
-- **To sign:** osslsigncode 2.14 (Authenticode with a local certificate, and the check of every
+- **To sign:** osslsigncode 2.16 (Authenticode with a local certificate, and the check of every
   Authenticode signature; `scripts/ci/install-osslsigncode.sh` builds it from its pinned source),
   gpg, rpmsign and rpmkeys, or whatever programs `signing.toml`'s commands name.
 - **To build repositories:** `dpkg-scanpackages` (dpkg), `createrepo_c` and `repo-add` (pacman;

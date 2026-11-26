@@ -288,7 +288,7 @@ pub struct ReleaseKeyFile {
 #[serde(deny_unknown_fields, rename_all = "kebab-case")]
 pub struct AuthenticodeIdentity {
     /// The signing certificate's subject exactly as `osslsigncode verify`
-    /// (the pinned 2.14) prints it: RFC 2253 form, the last RDN first
+    /// (the pinned 2.16) prints it: RFC 2253 form, the last RDN first
     /// (`O=Acme,CN=Acme Code Signing` for `/CN=Acme Code Signing/O=Acme`).
     pub subject: String,
     /// A PEM file of the trust anchors the signer's chain, and its

@@ -11,7 +11,7 @@
     machine: it installs WiX machine-wide. Steps, fail-fast:
 
       tools     WiX 5.0.2 from its pinned MSI (the version the CLI and the GitLab template
-                build with; MS-RL) and osslsigncode 2.14 from its pinned Windows build, each
+                build with; MS-RL) and osslsigncode 2.16 from its pinned Windows build, each
                 checked against its SHA-256 before anything runs; with -Fips also NASM
                 2.16.03 from its pinned zip (the AWS-LC FIPS module's assembly needs it),
                 with CMake, Go, Ninja and Visual Studio's clang (bindgen) from the image
@@ -84,9 +84,9 @@ param(
     [string]$WixMsiUrl = 'https://github.com/wixtoolset/wix/releases/download/v5.0.2/wix-cli-x64.msi',
     [string]$WixMsiSha256 = '097383B2773BDD3D76A6A2CD3F4DE6357BAE59172E1B6FA5AD87CE062074E8D0',
     [string]$WixVersion = '5.0.2',
-    [string]$OsslsigncodeUrl = 'https://github.com/mtrojnar/osslsigncode/releases/download/2.14/osslsigncode-2.14-windows-x64-mingw.zip',
-    [string]$OsslsigncodeSha256 = '9A1722AAF62A27852C4EB9C35749A0248065052D0AE0A93D4ED6BB49DEF027F2',
-    [string]$OsslsigncodeVersion = '2.14',
+    [string]$OsslsigncodeUrl = 'https://github.com/mtrojnar/osslsigncode/releases/download/2.16/osslsigncode-2.16-windows-amd64.zip',
+    [string]$OsslsigncodeSha256 = '125903750DEB7B633C57A81FE3C6AE945A271C30E382B9413A2AF4E4D6248EE3',
+    [string]$OsslsigncodeVersion = '2.16',
     [string]$NasmUrl = 'https://www.nasm.us/pub/nasm/releasebuilds/2.16.03/win64/nasm-2.16.03-win64.zip',
     [string]$NasmSha256 = '3EE4782247BCB874378D02F7EAB4E294A84D3D15F3F6EE2DE2F47A46AA7226E6',
     [string]$NasmVersion = '2.16.03',
@@ -247,8 +247,11 @@ function Expand-PinnedZip {
 
 function Install-Osslsigncode {
     $dir = Expand-PinnedZip -Url $OsslsigncodeUrl -Sha256 $OsslsigncodeSha256 -Name 'osslsigncode'
-    $exe = Join-Path $dir 'bin\osslsigncode.exe'
-    if (-not (Test-Path -LiteralPath $exe -PathType Leaf)) { Fail "the osslsigncode zip holds no bin\osslsigncode.exe" }
+    # Since 2.15 the release zip holds one folder, osslsigncode-<version>-windows-amd64, with
+    # osslsigncode.exe and no DLLs beside it.
+    $inner = "osslsigncode-$OsslsigncodeVersion-windows-amd64\osslsigncode.exe"
+    $exe = Join-Path $dir $inner
+    if (-not (Test-Path -LiteralPath $exe -PathType Leaf)) { Fail "the osslsigncode zip holds no $inner" }
     $version = (& $exe --version | Select-Object -First 1 | Out-String).Trim()
     if (-not $version.StartsWith("osslsigncode $OsslsigncodeVersion,")) { Fail "osslsigncode reports '$version', not $OsslsigncodeVersion" }
     $env:PATH = "$(Split-Path -Parent $exe);$env:PATH"
