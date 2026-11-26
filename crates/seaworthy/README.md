@@ -164,7 +164,7 @@ The details are in [docs/packaging.md](../../docs/packaging.md).
 
 | Variable | Read by | Meaning |
 |---|---|---|
-| `NFPM` | `package` | The nFPM binary (default `nfpm`; `scripts/ci/install-nfpm.sh` installs the pinned 2.47.0). |
+| `NFPM` | `package` | The nFPM binary (default `nfpm`; `scripts/ci/install-nfpm.sh` installs the pinned 2.49.0). |
 | `SEAWORTHY_WIX` | `package` | The WiX binary (v5.0.2). Unset, an `msi` output writes the `.wxs` for a Windows runner to build. Not `WIX`: WiX v3's installer sets that machine-wide. |
 | `SOURCE_DATE_EPOCH` | `package`, `adopt-msi` | Every timestamp in every artifact (default 315532800, 1980-01-01; at most 4294967295). |
 | `STRIP` | `layout`, `package` | The strip tool (default `strip`). |
@@ -189,7 +189,7 @@ A library caller that never publishes takes `default-features = false`.
 
 - **To verify and lay out:** nothing but the artifacts and `strip`. Linux binaries arrive with
   their symbol tables (`strip = false`): `verify` reads them and `layout` strips the shipped copies.
-- **To package:** nFPM 2.47.0 for deb, rpm and pacman; WiX v5.0.2 for the MSI (on Windows, or under
+- **To package:** nFPM 2.49.0 for deb, rpm and pacman; WiX v5.0.2 for the MSI (on Windows, or under
   Wine for local checks); macOS's own `codesign`, `hdiutil`, `pkgbuild` and `productbuild` for the
   macOS outputs, so those package on a Mac.
 - **To sign:** osslsigncode 2.14 (Authenticode with a local certificate, and the check of every

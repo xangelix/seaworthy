@@ -20,11 +20,11 @@
 # every format back and check that two builds are identical.
 set -euo pipefail
 
-NFPM_VERSION="2.47.0"
+NFPM_VERSION="2.49.0"
 NFPM_URL="https://github.com/goreleaser/nfpm/releases/download/v${NFPM_VERSION}/nfpm_${NFPM_VERSION}_Linux_x86_64.tar.gz"
-NFPM_SHA256="0660ca602b2d2d2ae4781a06c692b3eeb9d437ffea05b831d76e41f4a3188783"
+NFPM_SHA256="2afaa5ffb5e3493402e31e7c67a5a1fb42133e3f66fc315ca0051934125561c7"
 # `nfpm` inside that tarball.
-NFPM_BIN_SHA256="17133a2467ffb7cec851c2d7bae0c6098d09d7ed7d3d101a9605f6a473323936"
+NFPM_BIN_SHA256="d07fc4ebda767b9153c3ad4160cda8dc0d7efe879f632a6c8ee23170778dbc4e"
 
 top="$(git rev-parse --show-toplevel)" ||
     { echo "install-nfpm: git can't read this checkout (above): run inside it" >&2; exit 1; }

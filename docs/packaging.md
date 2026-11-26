@@ -244,7 +244,7 @@ under `<out>/<product>/`:
 
 ### Linux packages
 
-nFPM 2.47.0 (`$NFPM`; `scripts/ci/install-nfpm.sh` installs the pinned release, verified by SHA-256)
+nFPM 2.49.0 (`$NFPM`; `scripts/ci/install-nfpm.sh` installs the pinned release, verified by SHA-256)
 builds the deb, rpm and pacman packages from the Linux tree. A service's packages carry its systemd
 unit, a `sysusers.d` entry for its sandbox user, a vendor preset and, with the update helper, the
 helper's path and service units. A product with a `gui` program carries its menu entry (starting

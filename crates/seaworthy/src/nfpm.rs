@@ -68,7 +68,7 @@ use crate::linux::{LinuxPackage, Source};
 use crate::version::PackageVersions;
 
 /// The nFPM release CI pins (`scripts/ci/install-nfpm.sh`).
-pub const PINNED_VERSION: &str = "2.47.0";
+pub const PINNED_VERSION: &str = "2.49.0";
 
 /// The rpm build host every package records, instead of the machine's
 /// name.
