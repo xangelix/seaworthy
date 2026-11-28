@@ -1234,6 +1234,31 @@ pub(crate) fn run(cmd: &mut std::process::Command) -> String {
     String::from_utf8(out.stdout).unwrap()
 }
 
+/// The text of member `path` of the rpm or pacman package `archive`, read
+/// with `bsdtar` (libarchive reads an rpm's payload itself). `path` is
+/// relative to the root and finds the member however the archive spells it
+/// (`./etc/x`, `/etc/x` or `etc/x`), as `seaworthy repo` reads a package
+/// back: nFPM up to 2.47 names an rpm's members `/etc/x`, and 2.48's new rpm
+/// writer names them `./etc/x`.
+pub(crate) fn read_member(archive: &Path, path: &str) -> String {
+    let listing = run(std::process::Command::new("bsdtar").arg("-tf").arg(archive));
+    let names: Vec<&str> = listing
+        .lines()
+        .filter(|name| name.trim_start_matches("./").trim_start_matches('/') == path)
+        .collect();
+    let [name] = names.as_slice() else {
+        panic!(
+            "{} lists {} members at {path}, not one:\n{listing}",
+            archive.display(),
+            names.len()
+        );
+    };
+    run(std::process::Command::new("bsdtar")
+        .arg("-xOf")
+        .arg(archive)
+        .arg(name))
+}
+
 /// The crate's directory.
 pub(crate) fn manifest_dir() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))

@@ -35,7 +35,9 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output as ProcessOutput};
 
-use common::{artifact, build_as, golden, have, layout_for, layouts, nfpm, release, run};
+use common::{
+    artifact, build_as, golden, have, layout_for, layouts, nfpm, read_member, release, run,
+};
 use seaworthy::config::{Config, Output};
 use seaworthy::inputs::LINUX;
 use seaworthy::linux::{Source, linux_package};
@@ -1494,7 +1496,7 @@ fn every_output_builds_reads_back_and_reproduces() {
     }
     let pacman = artifact(&first, Kind::Pacman);
     if have("bsdtar", &["--version"]) {
-        let read = |member: &str| run(Command::new("bsdtar").arg("-xOf").arg(&pacman).arg(member));
+        let read = |member: &str| read_member(&pacman, member);
         let info = read(".PKGINFO");
         for line in [
             "pkgname = acme-agent",

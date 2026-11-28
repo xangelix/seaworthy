@@ -18,7 +18,9 @@ mod common;
 use std::path::Path;
 use std::process::Command;
 
-use common::{artifact, golden, have, layout_for, layouts, nfpm, release, required, run};
+use common::{
+    artifact, golden, have, layout_for, layouts, nfpm, read_member, release, required, run,
+};
 use seaworthy::config::Config;
 use seaworthy::inputs::{LINUX, WINDOWS};
 use seaworthy::layout::Role;
@@ -467,10 +469,7 @@ fn a_deb_installs_the_link_the_entry_and_the_icons() {
     }
     if have("bsdtar", &["--version"]) {
         let pacman = artifact(&artifacts, Kind::Pacman);
-        let info = run(Command::new("bsdtar")
-            .arg("-xOf")
-            .arg(&pacman)
-            .arg(".PKGINFO"));
+        let info = read_member(&pacman, ".PKGINFO");
         assert!(!info.contains("hicolor"), "{info}");
         let listing = run(Command::new("bsdtar").arg("-tvf").arg(&pacman));
         assert!(
@@ -520,10 +519,7 @@ fn the_linux_packages_replace_what_the_product_supersedes() {
     }
     if have("bsdtar", &["--version"]) {
         let pacman = artifact(&artifacts, Kind::Pacman);
-        let info = run(Command::new("bsdtar")
-            .arg("-xOf")
-            .arg(&pacman)
-            .arg(".PKGINFO"));
+        let info = read_member(&pacman, ".PKGINFO");
         for key in ["conflict", "replaces"] {
             let values: Vec<&str> = info
                 .lines()

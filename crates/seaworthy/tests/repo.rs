@@ -30,7 +30,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use common::repo_fixture::{CONFIG, DATE, Fixture, TOKEN, tools};
-use common::{Keyring, have, run};
+use common::{Keyring, have, read_member, run};
 use seaworthy::config::Config;
 use seaworthy::package::Kind;
 use seaworthy::repo::{Class, Listing, Options, Plan, Signers, Tools, read_listing};
@@ -1787,10 +1787,8 @@ fn the_repository_package_is_published_for_first_installs_and_in_the_repositorie
             ],
             "the definition is %config(noreplace), the key isn't"
         );
-        // libarchive reads an rpm's payload itself.
-        let extract = |member: &str| run(Command::new("bsdtar").arg("-xOf").arg(&file).arg(member));
         assert_eq!(
-            extract("/etc/yum.repos.d/acme.repo"),
+            read_member(&file, "etc/yum.repos.d/acme.repo"),
             format!(
                 "# Acme's packages, set up by acme-repository (a configuration file: local edits are kept on upgrade).\n\
                  [acme]\nname=Acme (stable)\nbaseurl={}/rpm/stable/x86_64\nenabled=1\ngpgcheck=1\n\
@@ -1798,7 +1796,10 @@ fn the_repository_package_is_published_for_first_installs_and_in_the_repositorie
                 common::repo_fixture::REPOSITORY_URL
             )
         );
-        assert_eq!(extract("/etc/pki/rpm-gpg/RPM-GPG-KEY-acme"), published_key);
+        assert_eq!(
+            read_member(&file, "etc/pki/rpm-gpg/RPM-GPG-KEY-acme"),
+            published_key
+        );
     }
 
     // The next publication: a new version's package in the pool beside the
