@@ -13,7 +13,7 @@
 #              "{file}"]
 #
 # The endpoint, account and certificate profile are your Artifact Signing
-# resources'; nothing here defaults them. It signs through jsign 7.5 (pinned
+# resources'; nothing here defaults them. It signs through jsign 7.6 (pinned
 # by SHA-256 below; the service's REST API). The credentials come from the
 # environment, never a command line: AZURE_TENANT_ID and AZURE_CLIENT_ID
 # (an app registration, or a user-assigned managed identity, with the
@@ -42,8 +42,8 @@
 # jsign timestamps through Microsoft's RFC 3161 service. A transient failure
 # (the service's throttling) is retried twice.
 set -euo pipefail
-JSIGN_VERSION=7.5
-JSIGN_SHA256=602a51c3545a6dc4fb99bd2ea7152b26d1345916d0c93ddfbd5936cb735af91c
+JSIGN_VERSION=7.6
+JSIGN_SHA256=6cf58aa080e7ff82656f320cff8d4a3bff30408df8766806dcba3740dd839fa5
 # Plain http, as Microsoft publishes the endpoint, and acceptable: an RFC 3161
 # answer is a timestamp token signed by the timestamp authority, which
 # Authenticode verification checks up to its trust anchor (seaworthy checks

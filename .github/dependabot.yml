@@ -1,7 +1,5 @@
 # Dependabot version updates: weekly, grouped into one pull request per
-# ecosystem and directory, after a cooldown so a freshly published (possibly
-# compromised, then yanked) release is never proposed the day it appears.
-# Security updates are not delayed by the cooldown.
+# ecosystem and directory.
 #
 # Not covered here (bumped by hand, docs/releasing.md): the release binaries
 # pinned in scripts/ci/install-tool.sh, and the musl toolchain packages.
@@ -13,8 +11,6 @@ updates:
     schedule:
       interval: weekly
       day: monday
-    cooldown:
-      default-days: 7
     groups:
       github-actions:
         patterns: ["*"]
@@ -26,10 +22,6 @@ updates:
     schedule:
       interval: weekly
       day: monday
-    cooldown:
-      default-days: 7
-      semver-major-days: 30
-      semver-minor-days: 14
     groups:
       # Majors stay separate: each is a reviewed API change.
       cargo:
@@ -43,10 +35,6 @@ updates:
     schedule:
       interval: weekly
       day: monday
-    cooldown:
-      default-days: 7
-      semver-major-days: 30
-      semver-minor-days: 14
     groups:
       cargo-fuzz:
         patterns: ["*"]
@@ -62,8 +50,6 @@ updates:
     schedule:
       interval: weekly
       day: monday
-    cooldown:
-      default-days: 7
     commit-message:
       prefix: toolchain
 

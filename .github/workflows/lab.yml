@@ -162,7 +162,7 @@ jobs:
       # the macOS image has none on PATH (Ubuntu's does).
       - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
         with:
-          go-version: "1.27.1"
+          go-version: "1.27.4"
           cache: false
       - name: bash 4.4+ (macOS ships 3.2)
         run: |

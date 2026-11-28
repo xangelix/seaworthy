@@ -158,8 +158,8 @@ and it is bumped by hand. Check a new nightly with `scripts/fuzz.sh smoke` local
 the Fuzz workflow manually on the branch.
 
 **GitHub Actions** are pinned to full commit SHAs with the version in a comment, and Dependabot
-proposes updates after a seven-day cooldown. To pin by hand, resolve the tag and use the commit it
-points at (for an annotated tag, the `^{}` line):
+proposes updates weekly. To pin by hand, resolve the tag and use the commit it points at (for an
+annotated tag, the `^{}` line):
 
 ```sh
 git ls-remote https://github.com/actions/checkout 'refs/tags/v7.0.1*'

@@ -14,7 +14,7 @@ mod common;
 
 use std::process::Command;
 
-use common::{artifact, have, layout_for, layouts, nfpm, required, run};
+use common::{artifact, have, layout_for, layouts, nfpm, read_member, required, run};
 use seaworthy::config::Config;
 use seaworthy::inputs::WINDOWS;
 use seaworthy::package::Kind;
@@ -283,10 +283,7 @@ fn the_linux_packages_conflict_and_provide() {
     }
     if have("bsdtar", &["--version"]) {
         let pacman = artifact(&artifacts, Kind::Pacman);
-        let info = run(Command::new("bsdtar")
-            .arg("-xOf")
-            .arg(&pacman)
-            .arg(".PKGINFO"));
+        let info = read_member(&pacman, ".PKGINFO");
         let values = |key: &str| {
             info.lines()
                 .filter_map(|l| l.strip_prefix(&format!("{key} = ")))

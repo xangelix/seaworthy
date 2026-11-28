@@ -780,16 +780,22 @@ fn a_timestamped_signature_verifies_through_the_pinned_root() {
     // Signed under the pinned root, timestamped under it too: accepted.
     pins.check_authenticode(&signed("ours", &tsa)).unwrap();
     // A timestamp from an authority the pinned anchors don't reach:
-    // refused, though osslsigncode itself passes it while the certificate
-    // is valid.
-    let err = pins
-        .check_authenticode(&signed("foreign", &foreign_tsa))
-        .unwrap_err()
-        .to_string();
+    // refused, and named as the timestamp's failure. osslsigncode 2.15 and
+    // later fail the verification for it (2.14 exited 0 while the
+    // certificate was valid); either way the refusal says it is the
+    // timestamp, not a signature that merely doesn't verify.
+    let foreign = signed("foreign", &foreign_tsa);
+    let err = pins.check_authenticode(&foreign).unwrap_err().to_string();
     assert!(
         err.contains("the signature's timestamp doesn't verify"),
         "{err}"
     );
+    assert!(
+        !err.contains("the Authenticode signature doesn't verify"),
+        "{err}"
+    );
+    // osslsigncode itself now refuses it too.
+    assert!(verify_authenticode(Path::new("osslsigncode"), &foreign, Some(&ca)).is_err());
 }
 
 #[test]

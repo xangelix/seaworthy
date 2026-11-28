@@ -4765,7 +4765,7 @@ fn azure_sign_keeps_the_secret_and_the_token_off_every_command_line() {
         said(&out)
     );
     assert!(
-        !tools.join("jsign-7.5.jar").exists(),
+        !tools.join("jsign-7.6.jar").exists(),
         "a refused download isn't kept"
     );
     assert_eq!(
@@ -4775,7 +4775,7 @@ fn azure_sign_keeps_the_secret_and_the_token_off_every_command_line() {
     );
     // With the pinned jar in place (a sha256sum stand-in accepting it).
     std::fs::create_dir_all(&tools).unwrap();
-    std::fs::write(tools.join("jsign-7.5.jar"), b"jar").unwrap();
+    std::fs::write(tools.join("jsign-7.6.jar"), b"jar").unwrap();
     script_at(&bin.join("sha256sum"), "#!/usr/bin/env bash\nexit 0\n");
     script_at(
         &bin.join("sleep"),
@@ -4797,7 +4797,7 @@ fn azure_sign_keeps_the_secret_and_the_token_off_every_command_line() {
     assert_eq!(
         java.lines().last().unwrap(),
         format!(
-            "-jar {}/jsign-7.5.jar --storetype TRUSTEDSIGNING --keystore eus.codesigning.azure.net --storepass env:SEAWORTHY_AZURE_ACCESS_TOKEN --alias Acme-Signing/Acme-Release --alg SHA-256 --tsaurl http://timestamp.acs.microsoft.com --tsmode RFC3161 --replace {}",
+            "-jar {}/jsign-7.6.jar --storetype TRUSTEDSIGNING --keystore eus.codesigning.azure.net --storepass env:SEAWORTHY_AZURE_ACCESS_TOKEN --alias Acme-Signing/Acme-Release --alg SHA-256 --tsaurl http://timestamp.acs.microsoft.com --tsmode RFC3161 --replace {}",
             tools.display(),
             file.display()
         )
