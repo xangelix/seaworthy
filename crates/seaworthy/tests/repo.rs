@@ -1126,6 +1126,45 @@ fn the_repo_command_publishes_with_signing_toml_and_exits_like_every_command() {
     assert_eq!(code, Some(2), "{text}");
     assert!(text.contains("repo does not take \"--release\""), "{text}");
 
+    // --products: the agent alone, published; the console's listing never
+    // read. Malformed lists are usage (2); a name that isn't a product is
+    // refused (1).
+    let mut agent = base("s1", signing.to_str().unwrap());
+    agent.extend([
+        "--products".to_owned(),
+        "agent".to_owned(),
+        "--date".to_owned(),
+        DATE.to_string(),
+    ]);
+    let (code, text) = repo(&args(&agent));
+    assert_eq!(code, Some(0), "{text}");
+    assert!(
+        text.contains(&format!("acme-agent {TOKEN}: published")),
+        "{text}"
+    );
+    assert!(!text.contains("acme-console"), "{text}");
+    for (list, says) in [
+        ("Agent", "isn't a product id"),
+        ("agent,,console", "isn't a product id"),
+        ("", "isn't a product id"),
+        ("agent, agent", "names \"agent\" twice"),
+    ] {
+        let mut bad = base("s2", signing.to_str().unwrap());
+        bad.extend(["--products".to_owned(), list.to_owned()]);
+        let (code, text) = repo(&args(&bad));
+        assert_eq!(code, Some(2), "{list:?}: {text}");
+        assert!(text.contains(says), "{list:?}: {text}");
+    }
+    let mut stranger = base("s3", signing.to_str().unwrap());
+    stranger.extend(["--products".to_owned(), "agent,relay".to_owned()]);
+    let (code, text) = repo(&args(&stranger));
+    assert_eq!(code, Some(1), "{text}");
+    assert!(
+        text.contains("--products names \"relay\", which isn't a product"),
+        "{text}"
+    );
+    assert!(!fixture.path().join("s3").exists());
+
     // Refusals (1): no [openpgp] signer; the output already exists; a
     // product without a listing.
     let (code, text) = repo(&args(&base("r1", no_openpgp.to_str().unwrap())));
@@ -1376,6 +1415,7 @@ fn a_repository_tool_that_misbehaves_is_caught() {
             date: DATE,
             previous: None,
             allow_older: false,
+            products: None,
         },
     )
     .unwrap();
@@ -1488,6 +1528,7 @@ fn a_published_path_never_gets_other_bytes() {
             date: DATE + 160,
             previous: Some(&first),
             allow_older: true,
+            products: None,
         },
     )
     .unwrap();
@@ -1822,6 +1863,138 @@ fn the_repository_package_is_published_for_first_installs_and_in_the_repositorie
     assert!(second.files.iter().any(|f| f.path
         == "apt/pool/main/acme-repository/acme-repository_2.2.0-10_all.deb"
         && f.class == Class::Immutable));
+}
+
+/// `repo --products` (the CI steps' `SEAWORTHY_PRODUCTS`): a release of some
+/// of the products, here the agent alone with the repository package,
+/// publishes them, and only them; a selected product with no listing, a
+/// listing the selection leaves out, a name that isn't a product, an empty
+/// selection, and leaving out a product the last publication carried are
+/// refused; leaving out one never published is not. Without a selection,
+/// every product is required, as it always was.
+#[test]
+fn a_selection_publishes_its_products_and_never_drops_a_published_one() {
+    let Some(nfpm) = tools() else { return };
+    let fixture = Fixture::with_repository(&nfpm);
+    let dist = fixture.path().join("dist");
+    let out = |name: &str| fixture.path().join(name);
+    let read = |ids: &[&str]| -> Vec<Listing> {
+        ids.iter()
+            .map(|id| read_listing(&dist.join(id)).unwrap())
+            .collect()
+    };
+    let refused = |result: Result<Plan, seaworthy::DistError>, mentions: &str| {
+        let err = result.unwrap_err().to_string();
+        assert!(err.contains(mentions), "{mentions}: {err}");
+    };
+    let ids = |names: &[&str]| -> Vec<String> { names.iter().map(|n| (*n).to_owned()).collect() };
+    let agent_alone = read(&["agent", "repository"]);
+
+    // The agent and the repository package, published; nothing of the
+    // console's.
+    let first = fixture
+        .build_selected(&agent_alone, &out("sel-1"), DATE, None, &ids(&["agent"]))
+        .unwrap();
+    let published: BTreeSet<&str> = first.releases.iter().map(|r| r.product.as_str()).collect();
+    assert_eq!(published, BTreeSet::from(["agent", "repository"]));
+    assert!(
+        first.files.iter().all(|f| !f.path.contains("acme-console")),
+        "nothing of the console's: {:?}",
+        first.files.iter().map(|f| &f.path).collect::<Vec<_>>()
+    );
+    for path in [
+        format!(
+            "releases/acme-agent/stable/{TOKEN}/x86_64-unknown-linux-gnu/acme-agent.deb.manifest"
+        ),
+        "setup/acme-repository.deb".to_owned(),
+        "apt/dists/stable/InRelease".to_owned(),
+    ] {
+        assert!(
+            first.files.iter().any(|f| f.path == path),
+            "{path} is published"
+        );
+        assert!(out("sel-1").join(&path).is_file(), "{path} is written");
+    }
+    // Again after it, the same selection: the console was never published,
+    // so leaving it out drops nothing.
+    fixture
+        .build_selected(
+            &agent_alone,
+            &out("sel-2"),
+            DATE + 60,
+            Some(&first),
+            &ids(&["agent"]),
+        )
+        .unwrap();
+
+    // Without a selection, as before: every product.
+    refused(
+        fixture.build(&agent_alone, &out("sel-all")),
+        "no release of product \"console\"",
+    );
+    // A selected product with no listing; a listing the selection leaves
+    // out; a name that isn't a product; nothing selected.
+    refused(
+        fixture.build_selected(
+            &agent_alone,
+            &out("sel-missing"),
+            DATE,
+            None,
+            &ids(&["agent", "console"]),
+        ),
+        "no release of product \"console\"",
+    );
+    refused(
+        fixture.build_selected(
+            &fixture.listings(),
+            &out("sel-extra"),
+            DATE,
+            None,
+            &ids(&["agent"]),
+        ),
+        "--products leaves product \"console\" out",
+    );
+    refused(
+        fixture.build_selected(
+            &agent_alone,
+            &out("sel-stranger"),
+            DATE,
+            None,
+            &ids(&["agent", "relay"]),
+        ),
+        "--products names \"relay\", which isn't a product",
+    );
+    refused(
+        fixture.build_selected(&agent_alone, &out("sel-none"), DATE, None, &[]),
+        "names no product",
+    );
+
+    // Leaving out a product the last publication carried: refused, so it
+    // never vanishes from the indexes. Selecting it too is fine.
+    let everything = fixture
+        .build_after(&fixture.listings(), &out("all-1"), DATE, None)
+        .unwrap();
+    refused(
+        fixture.build_selected(
+            &agent_alone,
+            &out("sel-after-all"),
+            DATE + 60,
+            Some(&everything),
+            &ids(&["agent"]),
+        ),
+        "product \"console\" was published before",
+    );
+    fixture
+        .build_selected(
+            &fixture.listings(),
+            &out("sel-both-after-all"),
+            DATE + 60,
+            Some(&everything),
+            &ids(&["agent", "console"]),
+        )
+        .unwrap();
+    // A refused build leaves no output behind.
+    assert!(!out("sel-after-all").exists());
 }
 
 #[test]

@@ -305,6 +305,36 @@ impl Fixture {
                 date,
                 previous,
                 allow_older: false,
+                products: None,
+            },
+        )
+    }
+
+    /// A build of `selected` products alone (`repo --products`) at `date`,
+    /// after `previous`.
+    pub(crate) fn build_selected(
+        &self,
+        listings: &[Listing],
+        out: &Path,
+        date: u64,
+        previous: Option<&Plan>,
+        selected: &[String],
+    ) -> Result<Plan, seaworthy::DistError> {
+        let pins = self.pins();
+        seaworthy::repo::build(
+            &self.config,
+            listings,
+            out,
+            &Tools::default(),
+            &Signers {
+                openpgp: &self.keyring.signer(),
+                pins: &pins,
+            },
+            &Options {
+                date,
+                previous,
+                allow_older: false,
+                products: Some(selected),
             },
         )
     }
@@ -330,6 +360,7 @@ impl Fixture {
                 date: DATE,
                 previous: None,
                 allow_older: false,
+                products: None,
             },
         )
     }
@@ -362,6 +393,7 @@ impl Fixture {
                 date: DATE,
                 previous: None,
                 allow_older: false,
+                products: None,
             },
         )
     }

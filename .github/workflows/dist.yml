@@ -76,7 +76,7 @@ on:
         type: string
         default: Cargo.toml
       products:
-        description: The products to build and package, comma-separated (empty, every product; publishing needs every product).
+        description: The products to build, package and publish, comma-separated (empty, every product). A selection publishes the selected products and the repository package alone; a product published before can't be left out.
         type: string
         default: ""
       platforms:
