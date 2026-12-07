@@ -702,7 +702,6 @@ pub async fn run(config: &HelperConfig) -> Result<HelperOutcome, HelperError> {
     })?;
     sweep_staging(&staging);
     throttle(&staging, config.min_run_interval)?;
-    report(&staging, UpdateStage::Checking, None, "");
     let package = config.product.package();
     let installer = match &config.installer {
         Some(installer) => Arc::clone(installer),
@@ -739,11 +738,17 @@ pub async fn run(config: &HelperConfig) -> Result<HelperOutcome, HelperError> {
     }
     let memo = FailureMemo::new(staging.join("failure-memo"));
     if let Some(retry_after) = memo.backoff_for(&token) {
+        // A paused run leaves the record as the last attempt left it
+        // (`handed-off`, or `failed` with its words), as a throttled run
+        // does: rewritten as `checking`, an app would read a version that
+        // keeps failing as an update under way for as long as its backoff
+        // lasts (up to 6 hours).
         return Err(HelperError::Backoff {
             version: token,
             retry_after,
         });
     }
+    report(&staging, UpdateStage::Checking, None, "");
     tracing::info!(
         "{package} {installed} is installed (by {}); the server runs {token}",
         installer.name()

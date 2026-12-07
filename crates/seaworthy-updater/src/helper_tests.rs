@@ -561,6 +561,69 @@ async fn a_failed_version_backs_off_before_any_network_io() {
     );
 }
 
+/// The helper's status record in `staging`.
+fn record(staging: &Path) -> crate::status::UpdateStatus {
+    crate::status::read_status(staging).unwrap().unwrap()
+}
+
+#[tokio::test]
+async fn a_paused_run_leaves_a_hand_off_as_the_last_attempt_left_it() {
+    // A paused run (the version's backoff) must not rewrite the record as
+    // `checking`: an app reading it would show a version that keeps
+    // failing as an update under way for as long as the backoff lasts.
+    // Here Windows' msiexec, refused by policy: handed off, never
+    // installed.
+    let staging = private_dir();
+    let artifact = package_bytes(ArtifactFormat::Msi, b"release 1.1.0");
+    let manifest = manifest("1.1.0", "", 2, ArtifactFormat::Msi, &artifact);
+    let served = served("1.1.0", &manifest, &artifact);
+    let fake = Fake::handing_off(ArtifactFormat::Msi, release("1.0.0", 1));
+    let config = config(
+        &served,
+        product(UpdatePolicy::Auto),
+        "1.1.0",
+        fake.clone(),
+        staging.path(),
+    );
+    assert!(matches!(
+        run(&config).await.unwrap(),
+        HelperOutcome::HandedOff { .. }
+    ));
+    let handed_off = record(staging.path());
+    assert_eq!(handed_off.stage, crate::status::UpdateStage::HandedOff);
+    assert_eq!(handed_off.version.as_deref(), Some("1.1.0"));
+    let error = run(&config).await.unwrap_err();
+    assert!(matches!(error, HelperError::Backoff { .. }), "{error}");
+    assert_eq!(record(staging.path()), handed_off);
+    assert_eq!(fake.installs().len(), 1);
+}
+
+#[tokio::test]
+async fn a_paused_run_leaves_a_failure_and_its_words_as_they_were() {
+    let staging = private_dir();
+    let artifact = package_bytes(ArtifactFormat::Deb, b"x");
+    let manifest = manifest("1.1.0", "", 2, ArtifactFormat::Deb, &artifact);
+    let served = served("1.1.0", &manifest, &artifact);
+    let fake = Fake::failing(ArtifactFormat::Deb, release("1.0.0", 1));
+    let config = config(
+        &served,
+        product(UpdatePolicy::Auto),
+        "1.1.0",
+        fake.clone(),
+        staging.path(),
+    );
+    let error = run(&config).await.unwrap_err();
+    assert!(matches!(error, HelperError::Install(_)), "{error}");
+    let failed = record(staging.path());
+    assert_eq!(failed.stage, crate::status::UpdateStage::Failed);
+    assert_eq!(failed.version.as_deref(), Some("1.1.0"));
+    assert_eq!(failed.detail, error.to_string());
+    let error = run(&config).await.unwrap_err();
+    assert!(matches!(error, HelperError::Backoff { .. }), "{error}");
+    assert_eq!(record(staging.path()), failed);
+    assert_eq!(fake.installs().len(), 1);
+}
+
 #[tokio::test]
 async fn tampered_wrong_format_and_wrong_magic_releases_never_reach_the_installer() {
     let good = package_bytes(ArtifactFormat::Deb, b"genuine");

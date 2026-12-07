@@ -31,7 +31,9 @@ pub const MAX_DETAIL_BYTES: usize = 512;
 /// Where an update run stands.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum UpdateStage {
-    /// The run started: the policy, the installed release, the server's.
+    /// The run passed its checks (the policy, the installed release, the
+    /// server's, the failure memo) and looks for the release. A run that
+    /// stops before (another run, a throttle, a backoff) writes nothing.
     Checking,
     /// Downloading the release.
     Downloading,
