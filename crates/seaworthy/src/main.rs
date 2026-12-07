@@ -9,7 +9,7 @@
 //!                   [--signing signing.toml] [--authenticode-only]
 //!                   [--ci-test-signing signing.ci-test.toml]
 //! seaworthy repo [--config seaworthy.toml] --packages DIR --out DIR --signing signing.toml
-//!                [--previous publish-plan.json] [--date EPOCH] [--allow-older]
+//!                [--products ID,…] [--previous publish-plan.json] [--date EPOCH] [--allow-older]
 //! seaworthy publish --repo DIR --target publish.toml [--dry-run] [--no-prune]
 //! seaworthy build-plan [--config seaworthy.toml] --triple TRIPLE [--product ID] [--manifest Cargo.toml]
 //! seaworthy runtime-stage [--config seaworthy.toml] --product ID --runtime NAME --triple TRIPLE
@@ -183,7 +183,7 @@ const USAGE: &str = "usage:
                       [--ci-test-signing FILE]
   seaworthy adopt-macos [--config seaworthy.toml] --out DIR --macos DIR --product ID
   seaworthy repo [--config seaworthy.toml] --packages DIR --out DIR --signing signing.toml
-                 [--previous publish-plan.json] [--date EPOCH] [--allow-older]
+                 [--products ID,…] [--previous publish-plan.json] [--date EPOCH] [--allow-older]
   seaworthy publish --repo DIR --target publish.toml [--dry-run] [--no-prune]
   seaworthy build-plan [--config seaworthy.toml] --triple TRIPLE [--product ID] [--manifest Cargo.toml]
   seaworthy runtime-stage [--config seaworthy.toml] --product ID --runtime NAME --triple TRIPLE
@@ -219,6 +219,9 @@ struct Args {
     key: Option<PathBuf>,
     build: Option<String>,
     packages: Option<PathBuf>,
+    /// `repo --products`: the products a publication carries,
+    /// comma-separated (`SEAWORTHY_PRODUCTS`' form); none, every product.
+    products: Option<Vec<String>>,
     msi: Option<PathBuf>,
     macos: Option<PathBuf>,
     previous: Option<PathBuf>,
@@ -292,6 +295,7 @@ fn accepted(command: &str) -> &'static [&'static str] {
             "--packages",
             "--out",
             "--signing",
+            "--products",
             "--previous",
             "--date",
             "--allow-older",
@@ -316,6 +320,32 @@ fn accepted(command: &str) -> &'static [&'static str] {
         "sign-statement" => &["--algorithm", "--key", "--raw"],
         _ => &[],
     }
+}
+
+/// `--products`' comma-separated ids (spaces around a comma ignored): each
+/// a product id's shape, none twice, at least one. Whether each is a
+/// product of `seaworthy.toml` is `repo`'s to check.
+fn product_list(text: &str) -> Result<Vec<String>, Usage> {
+    let mut ids = Vec::new();
+    for id in text.split(',').map(str::trim) {
+        let shaped = id
+            .bytes()
+            .next()
+            .is_some_and(|b| b.is_ascii_lowercase() || b.is_ascii_digit())
+            && id
+                .bytes()
+                .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-');
+        if !shaped {
+            return Err(Usage(format!(
+                "--products: {id:?} isn't a product id (comma-separated ids, as SEAWORTHY_PRODUCTS names them)"
+            )));
+        }
+        if ids.iter().any(|seen| seen == id) {
+            return Err(Usage(format!("--products names {id:?} twice")));
+        }
+        ids.push(id.to_owned());
+    }
+    Ok(ids)
 }
 
 fn parse(command: &str, args: &[String]) -> Result<Args, Usage> {
@@ -355,6 +385,7 @@ fn parse(command: &str, args: &[String]) -> Result<Args, Usage> {
             "--key" => parsed.key = Some(value()?.into()),
             "--build" => parsed.build = Some(value()?),
             "--packages" => parsed.packages = Some(value()?.into()),
+            "--products" => parsed.products = Some(product_list(&value()?)?),
             "--msi" => parsed.msi = Some(value()?.into()),
             "--macos" => parsed.macos = Some(value()?.into()),
             "--previous" => parsed.previous = Some(value()?.into()),
@@ -1052,12 +1083,18 @@ fn run(command: &str, args: &Args) -> Result<(), Failure> {
                 pins.gpg.clone_from(tool);
             }
             pins.require(false, true)?;
-            // Every product's, and the repository package's when seaworthy.toml
-            // sets it up.
+            // Every product's (or the ones --products names), and the
+            // repository package's when seaworthy.toml sets it up.
+            // (A name that isn't a product is `repo::build`'s to refuse.)
             let listings = config
                 .products
                 .keys()
                 .map(String::as_str)
+                .filter(|id| {
+                    args.products
+                        .as_ref()
+                        .is_none_or(|selected| selected.iter().any(|s| s == id))
+                })
                 .chain(
                     config
                         .defaults
@@ -1095,6 +1132,7 @@ fn run(command: &str, args: &Args) -> Result<(), Failure> {
                     date,
                     previous: previous.as_ref(),
                     allow_older: args.allow_older,
+                    products: args.products.as_deref(),
                 },
             )?;
             for listing in &listings {

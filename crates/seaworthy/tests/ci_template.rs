@@ -2215,6 +2215,115 @@ fn the_package_step_signs_a_release_versioned_from_its_tag() {
     );
 }
 
+/// A release of a selection (`SEAWORTHY_PRODUCTS`, the agent alone) with
+/// `[defaults.repository]`: the package step packages the agent and builds
+/// the repository package (a run of every product builds it by itself), and
+/// the repo step publishes them alone (`repo --products`), as the first
+/// publication. Without the selection the repo step would need the
+/// console's release too; and after a publication that carried the console,
+/// the selection is refused rather than drop it from the indexes.
+#[test]
+fn a_selected_release_packages_the_repository_package_and_publishes_alone() {
+    use common::repo_fixture::{CONFIG, Fixture, REPOSITORY_URL, config_with_repository, tools};
+    let Some(nfpm) = tools() else { return };
+    let fixture = Fixture::with_repository(&nfpm);
+    let dir = fixture.path();
+    tool_into(dir);
+    common::acme_artifacts(&dir.join("seaworthy/artifacts"));
+    // No Authenticode signer here: the agent's zip left out, as in
+    // `the_package_step_signs_a_release_versioned_from_its_tag`.
+    let windows_output = "outputs = [\"deb\", \"rpm\", \"pacman\", \"tar\", \"zip\"]";
+    assert_eq!(CONFIG.matches(windows_output).count(), 1);
+    std::fs::write(
+        dir.join("seaworthy.toml"),
+        config_with_repository(REPOSITORY_URL).replace(
+            windows_output,
+            "outputs = [\"deb\", \"rpm\", \"pacman\", \"tar\"]",
+        ),
+    )
+    .unwrap();
+    std::fs::write(
+        dir.join("signing.toml"),
+        format!(
+            "[[manifest]]\nalgorithm = \"ml-dsa-87\"\nkey = \"release.key\"\n\n[openpgp]\nhome = {:?}\nkey = \"{}\"\n",
+            fixture.keyring.home().to_str().unwrap(),
+            fixture.keyring.fingerprint
+        ),
+    )
+    .unwrap();
+    let release = [
+        ("NFPM", nfpm.to_str().unwrap()),
+        ("SOURCE_DATE_EPOCH", "1700000000"),
+        ("CI_PIPELINE_IID", "12"),
+        ("CI_COMMIT_SHORT_SHA", "cafe12"),
+        ("SEAWORTHY_RELEASE", "1"),
+        ("CI_COMMIT_TAG", "v2.1.0"),
+        ("SEAWORTHY_PRODUCTS", "agent"),
+        TRUSTED_CHECKOUT,
+        TRUSTED_TOOL,
+    ];
+    let out = step(dir, &["package"], &release);
+    assert!(out.status.success(), "{}", said(&out));
+    let dist = dir.join("seaworthy/dist");
+    assert!(dist.join("agent/packages.json").is_file(), "{}", said(&out));
+    let repository: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(dist.join("repository/packages.json")).unwrap())
+            .unwrap();
+    assert_eq!(repository["token"], "2.1.0+cafe12", "the products' release");
+    assert_eq!(repository["sequence"], 12);
+    assert!(!dist.join("console").exists(), "only what was selected");
+
+    // The repo step: the selection, published as the first publication.
+    let publish_toml = |url: &str| {
+        std::fs::write(
+            dir.join("publish.toml"),
+            format!(
+                "endpoint = \"http://127.0.0.1:9\"\nbucket = \"b\"\nregion = \"auto\"\nprefix = \"packages\"\npublic-url = \"{url}\"\n"
+            ),
+        )
+        .unwrap();
+    };
+    publish_toml(&serve(404, Vec::new()));
+    let out = step(dir, &["repo"], &release);
+    assert!(out.status.success(), "{}", said(&out));
+    let plan = seaworthy::repo::Plan::read(&dir.join("seaworthy/repo/publish-plan.json")).unwrap();
+    let published: BTreeSet<&str> = plan.releases.iter().map(|r| r.product.as_str()).collect();
+    assert_eq!(published, BTreeSet::from(["agent", "repository"]));
+    // Without the selection: every product, as before (the console's
+    // listing is read, and there is none).
+    publish_toml(&serve(404, Vec::new()));
+    let every: Vec<(&str, &str)> = release
+        .iter()
+        .copied()
+        .filter(|(k, _)| *k != "SEAWORTHY_PRODUCTS")
+        .collect();
+    let out = step(dir, &["repo"], &every);
+    assert!(!out.status.success());
+    assert!(
+        said(&out).contains("console/packages.json"),
+        "{}",
+        said(&out)
+    );
+    // After a publication that carried the console: the selection would
+    // drop it from the indexes, so it is refused.
+    let mut carried = plan.clone();
+    carried.date -= 86_400;
+    carried.releases.push(seaworthy::repo::PlanRelease {
+        product: "console".to_owned(),
+        package: "acme-console".to_owned(),
+        token: "2.0.0+cafe11".to_owned(),
+        sequence: 11,
+    });
+    publish_toml(&serve(200, serde_json::to_vec(&carried).unwrap()));
+    let out = step(dir, &["repo"], &release);
+    assert!(!out.status.success());
+    assert!(
+        said(&out).contains("product \"console\" was published before"),
+        "{}",
+        said(&out)
+    );
+}
+
 /// A one-shot-per-request HTTP server answering every request with
 /// `status` and `body`; returns its URL.
 fn serve(status: u16, body: Vec<u8>) -> String {

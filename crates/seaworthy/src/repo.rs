@@ -479,6 +479,17 @@ pub struct Options<'a> {
     /// Publish releases older than the last publication's on purpose (a
     /// rollback): the plan says so, and `publish` accepts it.
     pub allow_older: bool,
+    /// The products this publication carries (`repo --products`, the CI
+    /// step's `SEAWORTHY_PRODUCTS`): `None`, every product `seaworthy.toml`
+    /// defines. With a selection, `listings` are exactly the selected
+    /// products' (and the repository package's, with
+    /// `[defaults.repository]`), and a product left out must never have
+    /// been published: when `previous` holds a release of it, the build is
+    /// refused, since the indexes list only what they're given and a
+    /// published product left out would vanish from them. Explicit, never
+    /// "the listings present": a product whose packaging failed must stop
+    /// the publication, not quietly drop out of it.
+    pub products: Option<&'a [String]>,
 }
 
 /// Builds the repositories for `listings` under `out` (which must not
@@ -488,7 +499,8 @@ pub struct Options<'a> {
 /// # Errors
 /// [`DistError::Layout`] for listings that don't belong together (another
 /// channel, a product listed twice or missing, a product `seaworthy.toml`
-/// doesn't define), a listed file that isn't what was listed, an existing
+/// doesn't define, a selection naming one, or leaving out one `previous`
+/// published), a listed file that isn't what was listed, an existing
 /// `out`, or a publication `previous` contradicts; [`DistError::Sign`] for
 /// a release a client would refuse, a weak pinned key or a signature no
 /// pinned key made; [`DistError::Tool`] when a repository tool fails;
@@ -504,7 +516,7 @@ pub fn build(
     // The repository tools run inside the output directory and are handed
     // paths in it: they must not depend on the caller's directory.
     let out = &std::path::absolute(out).map_err(|e| DistError::io(out, e))?;
-    check_listings(config, listings)?;
+    check_listings(config, listings, options.products)?;
     for listing in listings {
         check_shape(config, listing)?;
     }
@@ -512,6 +524,7 @@ pub fn build(
     let mut rollback = false;
     if let Some(previous) = options.previous {
         check_previous(config, &name, previous, options.date)?;
+        check_left_out(config, previous, options.products)?;
         rollback = check_older(listings, previous, options.allow_older)?;
     }
     signers.pins.check_key_strength()?;
@@ -641,8 +654,37 @@ fn build_into(
 }
 
 /// The listings must be one channel's releases of every product this
-/// `seaworthy.toml` defines, each once, under the names it gives them.
-fn check_listings(config: &Config, listings: &[Listing]) -> Result<(), DistError> {
+/// `seaworthy.toml` defines (or of exactly the `selected` ones), each once,
+/// under the names it gives them.
+fn check_listings(
+    config: &Config,
+    listings: &[Listing],
+    selected: Option<&[String]>,
+) -> Result<(), DistError> {
+    if let Some(selected) = selected {
+        if selected.is_empty() {
+            return Err(DistError::Layout(
+                "--products names no product: a publication carries at least one".to_owned(),
+            ));
+        }
+        if let Some(stranger) = selected
+            .iter()
+            .find(|id| !config.products.contains_key(id.as_str()))
+        {
+            return Err(DistError::Layout(format!(
+                "--products names {stranger:?}, which isn't a product of this seaworthy.toml"
+            )));
+        }
+        if let Some(left_out) = listings
+            .iter()
+            .find(|l| !is_repository_package(l) && !selected.contains(&l.product))
+        {
+            return Err(DistError::Layout(format!(
+                "{} {} is listed, but --products leaves product {:?} out",
+                left_out.package, left_out.token, left_out.product
+            )));
+        }
+    }
     let mut seen = BTreeSet::new();
     for listing in listings {
         let known = config.products.contains_key(&listing.product)
@@ -707,6 +749,7 @@ fn check_listings(config: &Config, listings: &[Listing]) -> Result<(), DistError
     if let Some(missing) = config
         .products
         .keys()
+        .filter(|id| selected.is_none_or(|selected| selected.contains(*id)))
         .find(|id| !seen.contains(id.as_str()))
     {
         return Err(DistError::Layout(format!(
@@ -744,6 +787,33 @@ fn check_listings(config: &Config, listings: &[Listing]) -> Result<(), DistError
                     repository.package, repository.token,
                 )));
             }
+        }
+    }
+    Ok(())
+}
+
+/// With a selection (`--products`), no product left out may have been
+/// published before: the indexes list only what they're given, so it would
+/// vanish from them (and its files would be pruned after the retention
+/// period). Every product `seaworthy.toml` defines that the selection
+/// leaves out must have no release in `previous`.
+fn check_left_out(
+    config: &Config,
+    previous: &Plan,
+    selected: Option<&[String]>,
+) -> Result<(), DistError> {
+    let Some(selected) = selected else {
+        return Ok(());
+    };
+    for release in &previous.releases {
+        if release.product != REPOSITORY_ID
+            && config.products.contains_key(&release.product)
+            && !selected.contains(&release.product)
+        {
+            return Err(DistError::Layout(format!(
+                "product {:?} was published before ({} {}, sequence {}): a publication that leaves it out (--products) would drop it from the indexes; package it too",
+                release.product, release.package, release.token, release.sequence
+            )));
         }
     }
     Ok(())

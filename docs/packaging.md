@@ -689,7 +689,7 @@ production key is generated in its custody system.
 ## Repositories
 
 `seaworthy repo --packages DIR --out DIR --signing signing.toml` publishes every product's release
-as `package` listed it into a new directory:
+(with `--products ID,…`, the products named alone) as `package` listed it into a new directory:
 
 | Path | Class | What |
 |---|---|---|
@@ -718,6 +718,13 @@ CI test build are refused.
   and no release may be older than the last one's, ordered as clients order releases: by version,
   then sequence (a maintenance release of an older line cut later, 1.2.1 after 1.3.0, is older
   whatever its sequence).
+- **`--products ID,…`**: a release of some of the products (the CI steps' `SEAWORTHY_PRODUCTS`):
+  the listings read are exactly the named products' (each a product of `seaworthy.toml`) and the
+  repository package's, with `[defaults.repository]`. A product left out must never have been
+  published: when `--previous` holds a release of it, `repo` refuses, since the indexes list only
+  what they're given and a published product left out would vanish from them. The selection is
+  explicit, never "the listings present": a product whose packaging failed stops the publication
+  instead of dropping out of it. Without `--products`, every product is required.
 - **`--allow-older`**: a deliberate rollback (the older release's packages published again, dated
   now); the plan records it for `publish`.
 - **`--date`**: the indexes' date (default now; never in the future, which apt refuses).

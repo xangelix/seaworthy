@@ -140,7 +140,7 @@ cap them too):
 |---|---|---|
 | `config` | `seaworthy.toml` | the product's seaworthy.toml |
 | `manifest` | `Cargo.toml` | the workspace manifest the products build from |
-| `products` | (every product) | the products to build and package, comma-separated; publishing needs every product |
+| `products` | (every product) | the products to build, package and publish, comma-separated; a selection's release publishes the selected products (and the repository package) alone, and a product published before can't be left out (`seaworthy repo --products`) |
 | `platforms` | `linux,windows,macos` | the platforms to build |
 | `release` | `false` | a release: versioned from the tag (or `version`, `version-file`), signed with the secrets given, published with `publish-toml` |
 | `dev-sign` | `false` | outside a release: the Windows binaries and MSIs Authenticode-signed alone (never published) |

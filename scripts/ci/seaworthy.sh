@@ -146,10 +146,14 @@
 #   SEAWORTHY_COMMIT          the commit's short SHA, the default build
 #                             metadata (default CI_COMMIT_SHORT_SHA, or on
 #                             GitHub Actions GITHUB_SHA's first 8 characters)
-#   SEAWORTHY_PRODUCTS        prepare, package, package-macos: the products
-#                             to build and package, comma-separated
-#                             (default every product); the repository
-#                             package is built only for every product
+#   SEAWORTHY_PRODUCTS        prepare, package, package-macos, repo: the
+#                             products to build, package and publish,
+#                             comma-separated (default every product); with
+#                             a selection, package builds the repository
+#                             package too (with [defaults.repository]) and
+#                             repo publishes the selection alone (repo
+#                             --products: a product published before can't
+#                             be left out)
 #   SEAWORTHY_TOOL_BIN        a seaworthy binary already built from the
 #                             checkout in this job (the GitHub workflow's
 #                             setup-seaworthy action), installed instead of
@@ -557,6 +561,19 @@ selected_products() {
         [[ "$id" =~ ^[a-z0-9][a-z0-9-]*$ ]] || fail "SEAWORTHY_PRODUCTS: ${id@Q} isn't a product id"
         products+=("$id")
     done
+}
+
+# Whether seaworthy.toml sets [defaults.repository]: its table header, or a
+# `repository` key (dotted or inline) of [defaults]. A run of every product
+# builds the repository package by itself; a selection's runs build it here.
+has_repository() {
+    awk '
+        { line = $0; sub(/#.*/, "", line) }
+        line ~ /^[[:space:]]*\[/ { section = line; gsub(/[[:space:]]/, "", section) }
+        section == "[defaults.repository]" { found = 1 }
+        section == "[defaults]" && line ~ /^[[:space:]]*repository[[:space:]]*[.=]/ { found = 1 }
+        END { exit !found }
+    ' "$config"
 }
 
 # No signer at all (SEAWORTHY_UNSIGNED=1). On a release or a dev build
@@ -1334,6 +1351,15 @@ package() {
             --release "$release_version" --sequence "$release_sequence" --build "$release_build" \
             --platforms linux,windows ${product:+--product "$product"} "${signing[@]}"
     done
+    # The repository package: a run of every product built it above; a
+    # selection's runs don't, and the repo step publishes it with every
+    # release, so it's built here once, as the products were (the same
+    # release, sequence, build and signers).
+    if [ -n "${products[0]}" ] && has_repository; then
+        with_secrets "$tool" package --config "$config" --out "$work/dist" \
+            --release "$release_version" --sequence "$release_sequence" --build "$release_build" \
+            --platforms linux,windows --product repository "${signing[@]}"
+    fi
 }
 
 # On the Mac (codesign and hdiutil are macOS's own): seaworthy built from
@@ -1575,9 +1601,16 @@ repo() {
         done
         packages_dir="$released"
     fi
+    # A selection publishes its products alone (and the repository
+    # package); repo refuses to leave out a product published before.
+    local selection=()
+    selected_products
+    if [ "${#products[@]}" -gt 0 ]; then
+        selection=(--products "$(IFS=,; echo "${products[*]}")")
+    fi
     rm -rf "$work/repo"
     with_secrets "$tool" repo --config "$config" --packages "$packages_dir" --out "$work/repo" \
-        --signing "$signing_file" "${previous[@]}"
+        --signing "$signing_file" "${selection[@]}" "${previous[@]}"
 }
 
 publish() {
