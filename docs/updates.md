@@ -162,7 +162,7 @@ directory, `update-status` (`seaworthy_updater::status`):
 
 | Stage | When |
 |---|---|
-| `checking` | the run passed its policy check, its lock and its throttle |
+| `checking` | the run passed its policy check, its lock, its throttle and the failure memo (a run inside a version's backoff writes nothing: the record keeps how the last attempt ended) |
 | `downloading`, `verifying`, `installing` | before the download, the checks and the installer |
 | `installed`, `handed-off`, `up-to-date`, `failed` | how the run ended (`failed` with the error's words) |
 
