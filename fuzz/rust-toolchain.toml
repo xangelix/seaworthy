@@ -4,5 +4,5 @@
 # repository root) uses the root rust-toolchain.toml instead. A date-stamped
 # nightly, never the floating `nightly`: Dependabot proposes newer ones.
 [toolchain]
-channel = "nightly-2026-12-01"
+channel = "nightly-2026-12-09"
 profile = "minimal"
