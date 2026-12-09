@@ -64,6 +64,10 @@ confidence-threshold = 0.93
 # the expression. Adding a license here is a reviewed change.
 allow = [
     "Apache-2.0",
+    # zstd-sys (2.2.0 and later): the bundled libzstd's decoders for the
+    # legacy formats (zstd/lib/legacy/, compiled only with zstd's `legacy`
+    # feature, which seaworthy leaves off); the rest is BSD-3-Clause.
+    "BSD-2-Clause",
     # subtle, zstd / zstd-safe / zstd-sys (bundled libzstd), bindgen.
     "BSD-3-Clause",
     # rustls-webpki, untrusted, libloading; part of AWS-LC's license.
