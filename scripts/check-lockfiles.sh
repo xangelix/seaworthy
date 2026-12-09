@@ -3,10 +3,11 @@
 # manifests. The repository holds three workspaces (the root, fuzz/ and the
 # launcher's e2e fixture, crates/seaworthy-launcher/e2e/); the two nested
 # ones reach the root's crates by path, so a dependency bump in the root
-# changes what their lockfiles must say. Dependabot watches the root and
-# fuzz/ only, and a stale fixture lockfile otherwise fails no earlier than
-# the lab's launcher lanes (`--locked` refuses to update it). The fix is
-# `cargo update -w` in the directory named (no other crate moves).
+# changes what their lockfiles must say. Dependabot watches all three, but
+# a requirement it raises in the root (a major) comes with the root's
+# lockfile alone, and a stale fixture lockfile otherwise fails no earlier
+# than the lab's launcher lanes (`--locked` refuses to update it). The fix
+# is `cargo update -w` in the directory named (no other crate moves).
 #
 #   scripts/check-lockfiles.sh
 set -euo pipefail
