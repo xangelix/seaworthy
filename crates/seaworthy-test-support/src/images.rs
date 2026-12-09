@@ -58,7 +58,7 @@ pub const ARCH: &str = "archlinux:base-20261101.0.620205@sha256:b1c2fe6e717bfd56
 
 /// Rust (the `rust-toolchain.toml` pin) on Debian 12 (bookworm).
 pub const RUST_BUILDER: &str =
-    "rust:1.100.0-bookworm@sha256:ade39a710ef85f3506cffcfec3e8a24ba090badef1dff2fb798f71d878833fea";
+    "rust:1.100.1-bookworm@sha256:e8e9a26557403bec5a37ba8b0c3f57ec0992f984ade7dee820071ab418a86b85";
 
 /// Which pre-pulls take a pin.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

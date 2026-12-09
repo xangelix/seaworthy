@@ -1,5 +1,13 @@
-# Dependabot version updates: weekly, grouped into one pull request per
-# ecosystem and directory.
+# Dependabot version updates: weekly, grouped per ecosystem and directory.
+# A cargo directory's patch and minor releases come in separate pull
+# requests, so a release that breaks the build holds back only its own
+# kind; the crates that have broken a build before come in small groups
+# of their own; a major comes alone (docs/releasing.md, "Crate
+# dependencies").
+#
+# Security updates are never grouped: every group applies to version
+# updates only (`applies-to`), so each security update comes in a pull
+# request of its own as soon as its advisory is out.
 #
 # Not covered here (bumped by hand, docs/releasing.md): the release binaries
 # pinned in scripts/ci/install-tool.sh, and the musl toolchain packages.
@@ -13,38 +21,148 @@ updates:
       day: monday
     groups:
       github-actions:
+        applies-to: version-updates
         patterns: ["*"]
     commit-message:
       prefix: ci
 
+  # The workspace: every crate in its lockfile, the transitive ones too
+  # (`dependency-type: all`), so the lockfile keeps the newest releases.
+  # This entry alone changes requirements: a major raises one in
+  # Cargo.toml, and fuzz/'s and the e2e fixture's lockfiles are updated on
+  # its branch (scripts/check-lockfiles.sh names them and the command).
   - package-ecosystem: cargo
     directory: /
     schedule:
       interval: weekly
       day: monday
+    allow:
+      - dependency-type: all
+    ignore:
+      # 1.9.2 regressed AES-GCM decryption throughput in a downstream
+      # benchmark; remove this ignore once a newer release is verified.
+      # "=": a bare "1.9.2" is a caret range in Cargo's syntax, and would
+      # hold back every later 1.x release too.
+      - dependency-name: zeroize
+        versions: ["=1.9.2"]
     groups:
-      # Majors stay separate: each is a reviewed API change.
-      cargo:
-        patterns: ["*"]
+      # Majors stay separate: each is a reviewed API change. The groups
+      # take minor and patch releases only, the first that matches a crate
+      # wins, and the small ones come first.
+      #
+      # bindgen (aws-lc-fips-sys's, for the FIPS module) must build on the
+      # same syn major as its prettyplease: scripts/check-bindgen-syn.sh
+      # names a split and its fix, `cargo update -p bindgen`.
+      cargo-syn:
+        applies-to: version-updates
+        patterns: ["bindgen", "prettyplease", "syn", "proc-macro2", "quote"]
         update-types: [minor, patch]
+      # The bundled libzstd (zstd-sys 2.2.0 brought libzstd 1.6.0 and a
+      # second license).
+      cargo-zstd:
+        applies-to: version-updates
+        patterns: ["zstd", "zstd-safe", "zstd-sys"]
+        update-types: [minor, patch]
+      cargo-windows:
+        applies-to: version-updates
+        patterns: ["windows-sys", "windows-link", "windows-targets", "windows_*"]
+        update-types: [minor, patch]
+      cargo-patch:
+        applies-to: version-updates
+        patterns: ["*"]
+        update-types: [patch]
+      cargo-minor:
+        applies-to: version-updates
+        patterns: ["*"]
+        update-types: [minor]
     commit-message:
       prefix: deps
 
+  # The fuzz crate and the launcher's e2e fixture: their own workspaces and
+  # lockfiles, which reach the workspace's crates by path. Lockfile updates
+  # only: Dependabot reads the workspace's Cargo.toml through those paths,
+  # and a requirement change from here edits it without the workspace's
+  # lockfile (#43, #51). Their majors come from the entry above; fuzz/'s
+  # own libfuzzer-sys and arbitrary, and the fixture's tracing-subscriber,
+  # move to a new major by hand.
   - package-ecosystem: cargo
     directory: /fuzz
     schedule:
       interval: weekly
       day: monday
+    versioning-strategy: lockfile-only
+    allow:
+      - dependency-type: all
+    ignore:
+      # As in the workspace's entry: zeroize 1.9.2 alone.
+      - dependency-name: zeroize
+        versions: ["=1.9.2"]
     groups:
-      cargo-fuzz:
+      cargo-fuzz-syn:
+        applies-to: version-updates
+        patterns: ["bindgen", "prettyplease", "syn", "proc-macro2", "quote"]
+        update-types: [minor, patch]
+      cargo-fuzz-zstd:
+        applies-to: version-updates
+        patterns: ["zstd", "zstd-safe", "zstd-sys"]
+        update-types: [minor, patch]
+      cargo-fuzz-windows:
+        applies-to: version-updates
+        patterns: ["windows-sys", "windows-link", "windows-targets", "windows_*"]
+        update-types: [minor, patch]
+      cargo-fuzz-patch:
+        applies-to: version-updates
         patterns: ["*"]
+        update-types: [patch]
+      cargo-fuzz-minor:
+        applies-to: version-updates
+        patterns: ["*"]
+        update-types: [minor]
     commit-message:
       prefix: fuzz
+
+  - package-ecosystem: cargo
+    directory: /crates/seaworthy-launcher/e2e
+    schedule:
+      interval: weekly
+      day: monday
+    versioning-strategy: lockfile-only
+    allow:
+      - dependency-type: all
+    ignore:
+      # As in the workspace's entry: zeroize 1.9.2 alone.
+      - dependency-name: zeroize
+        versions: ["=1.9.2"]
+    groups:
+      cargo-e2e-syn:
+        applies-to: version-updates
+        patterns: ["bindgen", "prettyplease", "syn", "proc-macro2", "quote"]
+        update-types: [minor, patch]
+      cargo-e2e-zstd:
+        applies-to: version-updates
+        patterns: ["zstd", "zstd-safe", "zstd-sys"]
+        update-types: [minor, patch]
+      cargo-e2e-windows:
+        applies-to: version-updates
+        patterns: ["windows-sys", "windows-link", "windows-targets", "windows_*"]
+        update-types: [minor, patch]
+      cargo-e2e-patch:
+        applies-to: version-updates
+        patterns: ["*"]
+        update-types: [patch]
+      cargo-e2e-minor:
+        applies-to: version-updates
+        patterns: ["*"]
+        update-types: [minor]
+    commit-message:
+      prefix: e2e
 
   # The pinned stable toolchain (rust-toolchain.toml). A bump is a reviewed
   # change; it never moves the MSRV (docs/releasing.md). Checked weekly, but
   # a pull request comes only when a new stable ships, about every six weeks.
-  # The Toolchain canary workflow tries the next one first.
+  # The Toolchain canary workflow tries the next one first. The builder
+  # image moves with it, on the same branch (docs/releasing.md, "Toolchain
+  # bumps").
   - package-ecosystem: rust-toolchain
     directory: /
     schedule:

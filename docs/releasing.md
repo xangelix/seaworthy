@@ -1,7 +1,7 @@
 # Releasing seaworthy
 
 How seaworthy itself is versioned, built, verified and published, the MSRV policy, and how the
-pinned toolchains and CI tools are bumped.
+pinned toolchains, crates and CI tools are bumped.
 
 ## Versions
 
@@ -144,8 +144,14 @@ commit must build the same bytes.
 next bump will report. When it goes red on `beta`, the next stable will need that fix; when it
 goes red on `stable`, the bump Dependabot proposes will too.
 
-1. Change `channel` in `rust-toolchain.toml`, and nothing else in that pull request except fixes
-   for what the new toolchain reports.
+1. Change `channel` in `rust-toolchain.toml`, and with it the official Rust image of the same
+   version, by its multi-arch index digest, wherever the builder is named: `RUST_BUILDER` in
+   `crates/seaworthy-test-support/src/images.rs` (the lab lanes refuse a builder without the
+   pinned toolchain), the `build-image` default in `ci/gitlab/seaworthy.yml` (then its
+   `SEAWORTHY_TEMPLATE` marker, which `tests/ci_template.rs` names), the `linux-build-image`
+   default in `.github/workflows/dist.yml`, and the two CI docs that name them. Dependabot's
+   toolchain pull request moves only `channel`: push the rest onto its branch. Nothing else goes
+   in that pull request except fixes for what the new toolchain reports.
 2. Run every check in [CONTRIBUTING.md](../CONTRIBUTING.md) plus the fuzz replay
    (`cargo test --manifest-path fuzz/Cargo.toml`), fix new clippy and rustdoc findings, and get
    CI green on Linux, Windows and macOS.
@@ -175,3 +181,35 @@ cargo-fuzz, also change `CARGO_FUZZ_VERSION` in `scripts/fuzz.sh`.
 **Runner images** are pinned by label (`ubuntu-24.04`, `ubuntu-24.04-arm`, `windows-2025`,
 `macos-15`), never `-latest`. Move to a newer image deliberately, before GitHub retires the old
 one, in a pull request that touches only the labels.
+
+## Crate dependencies
+
+Three workspaces lock their own graphs: the root (`Cargo.lock`), the fuzz crate
+(`fuzz/Cargo.lock`) and the launcher's e2e fixture (`crates/seaworthy-launcher/e2e/Cargo.lock`);
+the last two reach the root's crates by path. Dependabot (`.github/dependabot.yml`) proposes
+updates for all three every Monday, the transitive crates included:
+
+- A directory's patch releases and its minor releases come in separate pull requests, so one
+  release that breaks the build holds back only its own kind. Ahead of them, three small groups
+  take the crates that have broken a build before: bindgen with syn, prettyplease, proc-macro2
+  and quote; zstd with zstd-safe and zstd-sys; windows-sys with its link and target crates.
+- A major comes alone, from the root's entry only: it raises the requirement in `Cargo.toml` and
+  updates the root's lockfile. On its branch, update the other two lockfiles (`cargo update -w`
+  in `fuzz/` and in the fixture; `scripts/check-lockfiles.sh` names a stale one) and the fuzz
+  crate's own requirement where it names the crate. The fuzz and fixture entries update their
+  lockfiles only: a requirement change from there would edit the root's `Cargo.toml` without the
+  root's lockfile. Their own crates (libfuzzer-sys, arbitrary, tracing-subscriber) move to a new
+  major by hand.
+- Security updates are never grouped: each comes in a pull request of its own.
+- A targeted update can leave bindgen and its prettyplease on different syn majors, which fails
+  the FIPS build. `scripts/check-bindgen-syn.sh` (in Repository checks) names the lockfile, and
+  `cargo update -p bindgen` in its directory, pushed onto the pull request's branch, fixes it.
+- zeroize 1.9.2 is ignored: it regressed AES-GCM decryption throughput in a downstream benchmark.
+  Remove the ignore once a newer release is verified.
+- The Advisories workflow runs `cargo deny check advisories` over the three lockfiles every
+  day on `main`: a new RustSec advisory or a yanked release (which Dependabot does not report)
+  fails it, and the fix is a lockfile update like the ones above.
+
+To move every crate by hand: `cargo upgrade --incompatible` (cargo-edit) in each workspace until
+it reports nothing more to do, then `cargo update` in each, hold back what the ignore list holds
+(`cargo update -p zeroize --precise 1.9.1`), and run `scripts/check-*.sh` and `cargo deny`.

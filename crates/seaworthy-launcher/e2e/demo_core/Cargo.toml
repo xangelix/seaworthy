@@ -20,4 +20,4 @@ seaworthy-crypto = { path = "../../../seaworthy-crypto", features = ["fips"], op
 # `serve` under the Windows SCM (a Windows service lane's service): the
 # dispatcher and the status protocol.
 [target.'cfg(windows)'.dependencies]
-windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_System_Services"] }
+windows-sys = { version = "0.101", features = ["Win32_Foundation", "Win32_System_Services"] }

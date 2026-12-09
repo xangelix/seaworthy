@@ -1,0 +1,70 @@
+# Advisories: `cargo deny check advisories` over all three lockfiles (the
+# workspace's, fuzz/'s and the launcher's e2e fixture's), every day, on
+# main. RustSec publishes advisories, and crates.io yanks releases, on any
+# day; CI's cargo-deny job sees them only when something changes or on its
+# weekly run, and Dependabot raises no alert for a yank (deny.toml: yanked
+# = "deny", so a yanked release fails here). Advisories only: licenses,
+# bans and sources change only with a change, which CI checks.
+#
+# A failed scheduled run notifies the workflow's owner; the fix is a
+# lockfile update (docs/releasing.md, "Crate dependencies").
+name: Advisories
+
+on:
+  schedule:
+    - cron: "41 5 * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: advisories-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_NET_RETRY: "10"
+  RUSTUP_MAX_RETRIES: "10"
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  advisories:
+    defaults:
+      run:
+        shell: bash scripts/ci/logged.sh {0}
+    name: cargo-deny advisories
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+        with:
+          egress-policy: audit
+          disable-sudo-and-containers: true
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-rust
+      - name: Install cargo-deny (pinned, SHA-256 verified)
+        run: scripts/ci/install-tool.sh cargo-deny
+      - name: cargo deny check advisories (workspace)
+        run: cargo deny --locked check advisories
+      # deny.toml's advisory exceptions are the workspace's, and the nested
+      # graphs need not contain the crate an exception names, so an
+      # exception they don't encounter is allowed there; the workspace step
+      # above keeps an unused exception an error.
+      - name: cargo deny check advisories (fuzz)
+        if: ${{ !cancelled() }}
+        run: cargo deny --locked --manifest-path fuzz/Cargo.toml --config deny.toml check --allow advisory-not-detected advisories
+      - name: cargo deny check advisories (e2e fixture)
+        if: ${{ !cancelled() }}
+        run: cargo deny --locked --manifest-path crates/seaworthy-launcher/e2e/Cargo.toml --config deny.toml check --allow advisory-not-detected advisories
+      # The failure's output as annotations, readable without signing in
+      # (.github/actions/annotate-failure).
+      - name: Publish the failure's log tail
+        if: failure()
+        uses: ./.github/actions/annotate-failure
