@@ -144,8 +144,14 @@ commit must build the same bytes.
 next bump will report. When it goes red on `beta`, the next stable will need that fix; when it
 goes red on `stable`, the bump Dependabot proposes will too.
 
-1. Change `channel` in `rust-toolchain.toml`, and nothing else in that pull request except fixes
-   for what the new toolchain reports.
+1. Change `channel` in `rust-toolchain.toml`, and with it the official Rust image of the same
+   version, by its multi-arch index digest, wherever the builder is named: `RUST_BUILDER` in
+   `crates/seaworthy-test-support/src/images.rs` (the lab lanes refuse a builder without the
+   pinned toolchain), the `build-image` default in `ci/gitlab/seaworthy.yml` (then its
+   `SEAWORTHY_TEMPLATE` marker, which `tests/ci_template.rs` names), the `linux-build-image`
+   default in `.github/workflows/dist.yml`, and the two CI docs that name them. Dependabot's
+   toolchain pull request moves only `channel`: push the rest onto its branch. Nothing else goes
+   in that pull request except fixes for what the new toolchain reports.
 2. Run every check in [CONTRIBUTING.md](../CONTRIBUTING.md) plus the fuzz replay
    (`cargo test --manifest-path fuzz/Cargo.toml`), fix new clippy and rustdoc findings, and get
    CI green on Linux, Windows and macOS.

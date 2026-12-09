@@ -158,7 +158,7 @@ spec:
       description: Required. The image of prepare, package, repo and publish, for any x86-64 runner. It needs Rust, bash, curl and git, plus the packaging tools (dpkg, rpm's rpmsign and rpmkeys, createrepo_c, pacman's repo-add, gnupg, libarchive's bsdtar; msitools for the MSI adoption, desktop-file-utils for desktop products); on Arch Linux the steps install what's missing with pacman. Nothing it builds ships (the products compile in build-image).
     build-image:
       description: The Linux build's image, whose glibc is at or below the products' floor (2.34 by default); a FIPS product's needs the module's toolchain too. The default is the official Rust image on Debian 12 (glibc 2.36), digest-pinned.
-      default: rust:1.100.0-bookworm@sha256:ade39a710ef85f3506cffcfec3e8a24ba090badef1dff2fb798f71d878833fea
+      default: rust:1.100.1-bookworm@sha256:e8e9a26557403bec5a37ba8b0c3f57ec0992f984ade7dee820071ab418a86b85
     build-stage:
       default: build
     package-stage:
@@ -197,7 +197,7 @@ spec:
   variables:
     # This file's marker: the seaworthy checkout's template must carry the
     # same (tests/ci_template.rs keeps it current).
-    SEAWORTHY_TEMPLATE: "f32dca7830861de2"
+    SEAWORTHY_TEMPLATE: "36ff92ee4057a812"
     SEAWORTHY_WORK: seaworthy
     SEAWORTHY_CONFIG: $[[ inputs.seaworthy-toml ]]
     SEAWORTHY_SIGNING: $[[ inputs.signing-toml ]]
