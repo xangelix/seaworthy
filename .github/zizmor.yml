@@ -15,6 +15,7 @@ rules:
   # `./.github/workflows/dist.yml`, at the caller's commit.
   self-repository:
     ignore:
+      - advisories.yml
       - ci.yml
       - codeql.yml
       - dist-selftest.yml

@@ -1,5 +1,7 @@
 # cargo-deny policy for the workspace (`cargo deny check`; CI runs it on
-# every change and weekly against the moving advisory database).
+# every change and weekly against the moving advisory database, and the
+# Advisories workflow runs its advisories check daily over all three
+# lockfiles, .github/workflows/advisories.yml).
 #
 # Schema: cargo-deny 0.20 (https://embarkstudios.github.io/cargo-deny/).
 # Every exception below names its reason; adding one is a reviewed change.

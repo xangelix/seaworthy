@@ -206,6 +206,9 @@ updates for all three every Monday, the transitive crates included:
   `cargo update -p bindgen` in its directory, pushed onto the pull request's branch, fixes it.
 - zeroize 1.9.2 is ignored: it regressed AES-GCM decryption throughput in a downstream benchmark.
   Remove the ignore once a newer release is verified.
+- The Advisories workflow runs `cargo deny check advisories` over the three lockfiles every
+  day on `main`: a new RustSec advisory or a yanked release (which Dependabot does not report)
+  fails it, and the fix is a lockfile update like the ones above.
 
 To move every crate by hand: `cargo upgrade --incompatible` (cargo-edit) in each workspace until
 it reports nothing more to do, then `cargo update` in each, hold back what the ignore list holds
