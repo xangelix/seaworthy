@@ -414,12 +414,12 @@ mod tests {
 
     #[test]
     fn a_group_or_world_writable_core_is_refused() {
-        for mode in [0o100_664, 0o100_646] {
+        for (mode, shown) in [(0o100_664, "664"), (0o100_646, "646")] {
             let refusal = check_chain(Path::new(CORE), stat_with(&[(CORE, owner(0, mode, true))]))
                 .expect_err("refused");
-            assert!(
-                refusal.starts_with(&format!("{CORE} is writable by group or others")),
-                "{refusal}"
+            assert_eq!(
+                refusal,
+                format!("{CORE} is writable by group or others (mode {shown})")
             );
         }
     }
@@ -439,19 +439,13 @@ mod tests {
             stat_with(&[("/opt", owner(0, 0o041_777, false))]),
         )
         .expect_err("refused");
-        assert!(
-            refusal.starts_with("/opt is writable by group or others"),
-            "{refusal}"
-        );
+        assert_eq!(refusal, "/opt is writable by group or others (mode 1777)");
         let refusal = check_chain(
             Path::new(CORE),
             stat_with(&[("/", owner(0, 0o040_775, false))]),
         )
         .expect_err("refused");
-        assert!(
-            refusal.starts_with("/ is writable by group or others"),
-            "{refusal}"
-        );
+        assert_eq!(refusal, "/ is writable by group or others (mode 775)");
     }
 
     #[test]
@@ -513,12 +507,15 @@ mod tests {
         let real = trusted_path(Path::new("/bin/sh")).expect("trusted");
         assert!(real.is_absolute());
         assert_eq!(real, std::fs::canonicalize("/bin/sh").expect("resolves"));
+        let usr = std::fs::canonicalize("/usr").expect("resolves");
         let refusal = trusted_path(Path::new("/usr")).expect_err("a directory");
-        assert!(refusal.contains("not a regular file"), "{refusal}");
-        let refusal = trusted_path(Path::new("/nonexistent/acme/core.so")).expect_err("missing");
-        assert!(
-            refusal.starts_with("cannot resolve /nonexistent/acme/core.so"),
-            "{refusal}"
+        assert_eq!(refusal, format!("{} is not a regular file", usr.display()));
+        let missing = Path::new("/nonexistent/acme/core.so");
+        let error = std::fs::canonicalize(missing).expect_err("missing");
+        let refusal = trusted_path(missing).expect_err("missing");
+        assert_eq!(
+            refusal,
+            format!("cannot resolve {}: {error}", missing.display())
         );
     }
 }
