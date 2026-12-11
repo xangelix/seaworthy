@@ -1008,7 +1008,7 @@ dependencies = [
 
 [[package]]
 name = "seaworthy-crypto"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "aws-lc-fips-sys",
  "aws-lc-rs",
@@ -1021,7 +1021,7 @@ dependencies = [
 
 [[package]]
 name = "seaworthy-formats"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "hex",
  "seaworthy-crypto",
@@ -1032,7 +1032,7 @@ dependencies = [
 
 [[package]]
 name = "seaworthy-fsguard"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "libc",
  "thiserror",
@@ -1041,7 +1041,7 @@ dependencies = [
 
 [[package]]
 name = "seaworthy-lab"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "reqwest",
  "rustls",
@@ -1055,7 +1055,7 @@ dependencies = [
 
 [[package]]
 name = "seaworthy-launcher"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "libc",
  "seaworthy-fsguard",
@@ -1065,7 +1065,7 @@ dependencies = [
 
 [[package]]
 name = "seaworthy-levels"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "libc",
  "object",
@@ -1073,7 +1073,7 @@ dependencies = [
 
 [[package]]
 name = "seaworthy-service"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "seaworthy-crypto",
  "seaworthy-fsguard",
@@ -1087,7 +1087,7 @@ dependencies = [
 
 [[package]]
 name = "seaworthy-updater"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "futures-util",
  "hex",

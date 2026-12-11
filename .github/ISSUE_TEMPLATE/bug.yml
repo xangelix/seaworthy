@@ -32,7 +32,7 @@ body:
     attributes:
       label: Version
       description: The seaworthy version or commit, and the Cargo features in use (for example `fips`).
-      placeholder: 0.1.0, features = ["fips"]
+      placeholder: 1.0.0, features = ["fips"]
     validations:
       required: true
   - type: textarea
