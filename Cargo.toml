@@ -14,7 +14,7 @@ resolver = "3"
 # Shared metadata. The crates are versioned in lockstep: a caller pins one
 # seaworthy version for every crate it uses.
 [workspace.package]
-version = "0.1.0"
+version = "1.0.0"
 edition = "2024"
 rust-version = "1.100"
 license = "MIT OR Apache-2.0"
@@ -24,15 +24,15 @@ repository = "https://github.com/xangelix/seaworthy"
 # needs with `name.workspace = true` (adding features locally); a dependency
 # not listed here is added here first.
 [workspace.dependencies]
-seaworthy-crypto = { version = "0.1.0", path = "crates/seaworthy-crypto" }
-seaworthy-formats = { version = "0.1.0", path = "crates/seaworthy-formats" }
-seaworthy-fsguard = { version = "0.1.0", path = "crates/seaworthy-fsguard" }
-seaworthy-levels = { version = "0.1.0", path = "crates/seaworthy-levels" }
-seaworthy-service = { version = "0.1.0", path = "crates/seaworthy-service" }
+seaworthy-crypto = { version = "1.0.0", path = "crates/seaworthy-crypto" }
+seaworthy-formats = { version = "1.0.0", path = "crates/seaworthy-formats" }
+seaworthy-fsguard = { version = "1.0.0", path = "crates/seaworthy-fsguard" }
+seaworthy-levels = { version = "1.0.0", path = "crates/seaworthy-levels" }
+seaworthy-service = { version = "1.0.0", path = "crates/seaworthy-service" }
 # The docker test harness: unpublished (`publish = false`), a dev-dependency
 # only, so a path without a version (cargo drops it from published manifests).
 seaworthy-test-support = { path = "crates/seaworthy-test-support" }
-seaworthy-updater = { version = "0.1.0", path = "crates/seaworthy-updater" }
+seaworthy-updater = { version = "1.0.0", path = "crates/seaworthy-updater" }
 
 # Ranges, not exact pins: libraries in one graph need not move together.
 # The lockfile picks the releases, and seaworthy-crypto's FIPS allowlist

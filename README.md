@@ -3,8 +3,9 @@
 Build, package, sign, ship and update Rust applications on Linux, Windows and macOS, from one
 configuration file, with every piece optional.
 
-> **Status: pre-release.** The crates are being extracted from a production distribution
-> pipeline and are not yet published. Interfaces and on-disk formats may change until 1.0.
+> **Status: 1.0.** In production: it builds, signs and ships a commercial product's releases on Linux,
+> Windows and macOS. Versions follow semver: public interfaces and on-disk formats change only in a new
+> major version.
 
 ## What it does
 
