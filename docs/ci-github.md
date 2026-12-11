@@ -13,6 +13,7 @@ described in [packaging.md](packaging.md), the files the jobs read in
 | `.github/workflows/dist.yml` | the reusable workflow (`on: workflow_call`) |
 | `.github/workflows/delete-artifacts.yml` | a reusable workflow deleting the calling run's artifacts once they're delivered ([below](#deleting-the-artifacts)) |
 | `.github/actions/setup-seaworthy` | a composite action building the `seaworthy` command from a seaworthy checkout, cached by its commit |
+| `.github/workflows/disarm-auto-merge.yml` | this repository's own: a push to a pull request turns its auto-merge off ([below](#auto-merge-in-this-repository)) |
 
 ## Calling it
 
@@ -346,3 +347,27 @@ release should build without one: what ships must not depend on what another run
   are one commit. A caller never mixes versions.
 - The `setup-seaworthy` action can also be used on its own (its file shows how): check seaworthy out
   at the SHA you pin and point `source` at the checkout.
+
+## Auto-merge in this repository
+
+seaworthy has one maintainer, so its rules require no approving review and allow auto-merge: the
+maintainer reads a pull request, arms auto-merge, and GitHub merges it once the required checks
+pass. Auto-merge belongs to the pull request, not to a commit, so a push after it was armed (the
+author's, a Dependabot rebase, "Update branch") would be merged too, unread. GitHub turns auto-merge
+off by itself only when someone without write access pushes.
+
+`.github/workflows/disarm-auto-merge.yml` turns it off on every push (`pull_request_target`,
+`synchronize`), so auto-merge only ever merges the commit it was armed on. To merge the new commit,
+read it and arm auto-merge again.
+
+- **What it runs.** One command, `gh pr merge <number> --disable-auto`, with the workflow's token;
+  nothing when auto-merge isn't enabled. It checks nothing out and runs none of the pull request's
+  code. `pull_request_target` runs the workflow as it is on the base branch, so a pull request can't
+  change it for its own run, and a fork's pull request is disarmed like any other.
+- **Its grant.** `pull-requests: write`, for that command alone; the workflow grants nothing by
+  default (`permissions: {}`).
+- **Timing.** The job takes seconds; auto-merge waits for the required checks on the new commit,
+  which take minutes. A failed run (reported like any other) leaves auto-merge on: turn it off by
+  hand before the checks finish.
+
+A product repository with the same rules can copy the file as it is.

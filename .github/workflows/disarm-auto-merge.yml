@@ -1,0 +1,62 @@
+# Disarm auto-merge: every push to a pull request turns its auto-merge off,
+# so auto-merge only ever merges the commit the maintainer armed it on
+# (docs/ci-github.md, "Auto-merge in this repository"). Auto-merge belongs
+# to the pull request, not to a commit: without this, a push after it was
+# armed (the author's, a Dependabot rebase, "Update branch") would be merged
+# too, once the required checks pass.
+#
+# `pull_request_target` runs this file as it is on the base branch, with a
+# token that can change the pull request, a fork's included. It checks
+# nothing out and runs none of the pull request's code: one gh command on the
+# pull request's number.
+name: Disarm auto-merge
+
+on:
+  pull_request_target: # zizmor: ignore[dangerous-triggers] (no checkout, no pull request code; see the top)
+    types: [synchronize]
+
+permissions: {}
+
+concurrency:
+  group: disarm-auto-merge-${{ github.event.pull_request.number }}
+  cancel-in-progress: false
+
+jobs:
+  disarm:
+    name: Disarm auto-merge
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      pull-requests: write # turn the pull request's auto-merge off
+    steps:
+      - uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+        with:
+          egress-policy: audit
+          disable-sudo-and-containers: true
+      # Nothing armed (never enabled, or already off) is fine: the state is
+      # read, not the error's words. A failure leaves auto-merge on: the run
+      # fails, and GitHub reports it like any other.
+      - name: Turn auto-merge off
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+          REPO: ${{ github.repository }}
+        run: |
+          armed() {
+            gh pr view "$PR" --repo "$REPO" --json autoMergeRequest --jq '.autoMergeRequest != null'
+          }
+          if [ "$(armed)" = false ]; then
+            echo "auto-merge is not enabled on #$PR: nothing to turn off"
+            exit 0
+          fi
+          if gh pr merge "$PR" --repo "$REPO" --disable-auto; then
+            echo "::notice::auto-merge turned off on #$PR: a new commit was pushed; arm it again to merge this one"
+            exit 0
+          fi
+          # Turned off meanwhile (by hand, or by GitHub itself)?
+          if [ "$(armed)" = false ]; then
+            echo "auto-merge is no longer enabled on #$PR"
+            exit 0
+          fi
+          echo "::error::auto-merge is still enabled on #$PR and could not be turned off: turn it off by hand"
+          exit 1
