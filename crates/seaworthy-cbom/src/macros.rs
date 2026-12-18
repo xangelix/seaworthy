@@ -96,14 +96,15 @@ macro_rules! use_record {
 /// argument is a `const` expression of type
 /// [`Header<'static>`](crate::Header).
 ///
-/// The named form, `header!(pub static HEADER = …)`, also defines `HEADER`,
-/// of type `Option<&'static [u8]>` (`None` on wasm), the header's
-/// reference. A facade's typed use should hold it (as it holds its own
-/// record's), so that the header is kept whenever a use of the facade is,
-/// also by a linker that honours no `#[used]` across object files: GNU ld
-/// on PE (`*-windows-gnu`) collects an unreferenced `.cbom` section,
-/// `#[used]` or not. The reader refuses uses whose header is missing, so a
-/// facade that skips this fails closed there.
+/// **A facade must use the named form**, `header!(pub static HEADER = …)`,
+/// which also defines `HEADER`, of type `Option<&'static [u8]>` (`None` on
+/// wasm), the header's reference, and **every use of the facade must hold
+/// `&HEADER`** beside its own record's reference: then the linker keeps the
+/// header whenever it keeps a use, also a linker that honours no `#[used]`
+/// across object files (MinGW's GNU ld, `*-windows-gnu`, collects an
+/// unreferenced `.cbom` section, `#[used]` or not). The reader refuses uses
+/// whose header is missing, so a facade that breaks the rule fails closed
+/// there. The anonymous form is for a header no use belongs to.
 ///
 /// ```
 /// use seaworthy_cbom::{Algorithm, CryptoFunction, CryptoFunctions, Facade, FipsFlags, Header,

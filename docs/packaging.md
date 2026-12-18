@@ -608,7 +608,8 @@ it, every use of the facade its linked code refers to (what it is for, what it p
 runs under, why it must exist, where it is defined) and the facade's header (its backend and
 module, the module's certificate status, its algorithms, protocols and operations, each
 operation's FIPS status in that build). `package` reads them from every binary of the artifact and
-adds to the same document:
+adds to the same document (a facade follows the format crate's rules: its header in `header!`'s
+named form, held by every use):
 
 - each use as a `cryptographic-asset` (`use:<path>`): the algorithm's facts from the header, the
   reason as its description, its purpose, protected data and key as `seaworthy:` properties, its

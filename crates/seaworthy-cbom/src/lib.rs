@@ -49,6 +49,10 @@
 //! | PE | `.cbom` | `.cbom` |
 //! | wasm | the custom section `.cbom` | the custom section `.cbom` |
 //!
+//! A facade must define its header with `header!`'s named form and hold
+//! `&HEADER` in every use (the crate README's rules): some linkers keep a
+//! `#[used]` record only when something refers to it.
+//!
 //! Header and binding records are `#[used]`: they describe the binary. A
 //! use's record is kept by the linker exactly when linked code refers to
 //! the use's constant (the facade passes it through
@@ -85,8 +89,8 @@ pub use encode::{
     Algorithm, Binding, CipherSuite, EncodeError, Facade, Header, Key, Module, Operation, Site, Use,
 };
 pub use model::{
-    CertificateStatus, CertificationLevel, CryptoFunction, CryptoFunctions, FipsFlags, KeyForm, Kind, MAX_PROTECTS,
-    MAX_REASON, Mode, Padding, Primitive, ProtocolType, Purpose, tag,
+    CertificateStatus, CertificationLevel, CryptoFunction, CryptoFunctions, FipsFlags, KeyForm,
+    Kind, MAX_PROTECTS, MAX_REASON, Mode, Padding, Primitive, ProtocolType, Purpose, tag,
 };
 pub use target::{Architecture, Lto, ObjectFormat, Scope};
 

@@ -27,7 +27,9 @@
 #   here:
 #     x86_64-pc-windows-msvc    lld-link through cargo-xwin: as link.exe
 #     x86_64-pc-windows-gnu     MinGW's GNU ld: dev and release compiled,
-#                               thin LTO linked
+#                               thin LTO linked; and the named-header
+#                               rule's negative case: a facade with the
+#                               anonymous `header!` must be refused
 #     aarch64-apple-darwin      ld64.lld against stub libraries (no Apple
 #                               SDK): dev, release and thin LTO linked
 #   on any host with the target:
@@ -75,12 +77,15 @@ cargo build --quiet --locked --manifest-path "$fixture/Cargo.toml" -p cbom-check
     --target-dir "$root/check"
 check="$root/check/debug/cbom-check"
 
-# build <label> <target> <profile> <cargo…>: builds the program, prints its path.
+# build <label> <target> <profile> <cargo…>: builds the program, prints its
+# path. `features=<list>` before it adds cargo features.
 build() {
     local label=$1 target=$2 profile=$3
     shift 3
+    local extra=()
+    if [ -n "${features:-}" ]; then extra=(--features "$features"); fi
     "$@" build --quiet --locked --manifest-path "$fixture/Cargo.toml" -p acme-app \
-        --target "$target" --profile "$profile" --target-dir "$root/$label" >&2
+        --target "$target" --profile "$profile" --target-dir "$root/$label" "${extra[@]}" >&2
     local dir=$profile
     [ "$profile" = dev ] && dir=debug
     local out="$root/$label/$target/$dir/acme-app"
@@ -94,6 +99,22 @@ build() {
 # expect <binary> <linked|compiled> <lto on|off>
 expect() {
     if ! "$check" "$1" "$2" "$3"; then
+        failures=$((failures + 1))
+    fi
+}
+
+# expect_refused <binary> <message>: the reader must refuse the binary, with
+# <message> in its refusal (a negative case).
+expect_refused() {
+    local out
+    if out="$("$check" "$1" linked off 2>&1)"; then
+        echo "FAIL $1: the reader accepted a binary it must refuse"
+        failures=$((failures + 1))
+    elif grep -qF -- "$2" <<<"$out"; then
+        echo "ok   $1: refused as it must be ($2)"
+    else
+        echo "FAIL $1: refused, but not for the expected reason:"
+        echo "$out"
         failures=$((failures + 1))
     fi
 }
@@ -169,6 +190,11 @@ elif ! has_target x86_64-pc-windows-gnu; then
 elif ! command -v x86_64-w64-mingw32-gcc >/dev/null; then
     cross_skip "x86_64-pc-windows-gnu: no x86_64-w64-mingw32-gcc"
 else
+    # The named-header rule's negative case first: a facade with the
+    # anonymous `header!`, whose header no use refers to, loses it under
+    # MinGW's GNU ld, and the reader must refuse the program's uses.
+    bin="$(features=acme-crypto/anonymous-header CARGO_ENCODED_RUSTFLAGS='' build "gnu-anonymous-release" x86_64-pc-windows-gnu release cargo)"
+    expect_refused "$bin" "whose header is not in the binary"
     for profile in dev release thin; do
         lto="$(lto_of "$profile")"
         bin="$(CARGO_ENCODED_RUSTFLAGS='' build "gnu-$profile" x86_64-pc-windows-gnu "$profile" cargo)"

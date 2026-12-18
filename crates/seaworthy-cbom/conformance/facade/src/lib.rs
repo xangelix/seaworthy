@@ -51,11 +51,24 @@ const OPERATIONS: &[Operation<'static>] = &[
         .with_fips(FipsFlags::NONE.with_approved()),
 ];
 
-seaworthy_cbom::header!(pub static HEADER = Header::new(
+const HEADER_RECORDS: Header<'static> = Header::new(
     Facade::new(NAME, env!("CARGO_PKG_VERSION")).with_uses_on_every_entry_point(),
     &[SHA256, HMAC],
     OPERATIONS,
-));
+);
+
+// The rule: the named form, whose reference every use holds.
+#[cfg(not(feature = "anonymous-header"))]
+seaworthy_cbom::header!(pub static HEADER = HEADER_RECORDS);
+
+// The rule's negative case (the `anonymous-header` feature): the anonymous
+// form, which no use refers to. MinGW's GNU ld drops it, and the reader then
+// refuses the program's uses; the conformance script requires that refusal.
+#[cfg(feature = "anonymous-header")]
+seaworthy_cbom::header!(HEADER_RECORDS);
+/// No reference: the negative case's uses keep no header.
+#[cfg(feature = "anonymous-header")]
+pub static HEADER: Option<&'static [u8]> = None;
 
 /// A use: what one call site's cryptography is for. It holds its record
 /// and the facade's header, so a linker keeps both whenever the use is

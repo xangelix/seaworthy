@@ -89,6 +89,22 @@ let tag = acme_crypto::hmac_sha256(&SESSION_TOKEN_MAC, key, token);
 
 An application binding a library's key slot: `seaworthy_cbom::binding!("acme_auth::crypto_uses::OPERATOR_KEY", "feature/acme/operator-key");`.
 
+### The facade's rules
+
+A facade built on this crate must:
+
+1. **define its header with the named form**, once: `header!(pub static HEADER = Header::new(…))`;
+2. **hold `&HEADER` in every use**, beside the use's own record (the `CryptoUse` above), so the
+   linker keeps the header whenever it keeps a use: a linker that honours no `#[used]` across
+   object files (MinGW's GNU ld, for every `*-windows-gnu` target) otherwise drops a header whose
+   section nothing refers to, and the reader then refuses the binary's uses;
+3. **pass the use through `core::hint::black_box`** at every cryptographic entry point, so the
+   reference that keeps the use's record survives optimization.
+
+The anonymous `header!(…)` is for a header no use belongs to; a facade's header is never one. The
+conformance script holds the rule: on `x86_64-pc-windows-gnu`, a facade with the anonymous form
+must be refused.
+
 A description that breaks a rule of the format fails the build, with the rule as the message
 (`evaluation panicked: seaworthy-cbom: a crypto use needs a reason`). The repository's conformance
 fixture (`crates/seaworthy-cbom/conformance`) is a complete facade, library and program.
@@ -170,7 +186,7 @@ MinGW's GNU ld, macOS with ld64.lld against stub libraries, and wasm32 with wasm
 conformance job runs it on Windows with link.exe and on macOS with Apple's linker. **MinGW's GNU ld honours no `#[used]`** across
 object files: a facade's typed use must hold the header's reference (`header!`'s named form, as
 above), or the header of a facade whose section nothing else refers to is dropped, and the reader
-then refuses the binary's uses. Not proven here: `wasm-bindgen`'s output.
+then refuses the binary's uses (rule 2 above). Not proven here: `wasm-bindgen`'s output.
 
 ## The CycloneDX mapping
 
