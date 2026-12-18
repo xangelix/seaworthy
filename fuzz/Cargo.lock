@@ -904,6 +904,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "seaworthy-cbom"
+version = "1.0.0"
+dependencies = [
+ "object",
+ "serde_json",
+]
+
+[[package]]
 name = "seaworthy-crypto"
 version = "1.0.0"
 dependencies = [
@@ -944,12 +952,14 @@ dependencies = [
  "miniz_oxide",
  "object",
  "seaworthy",
+ "seaworthy-cbom",
  "seaworthy-crypto",
  "seaworthy-formats",
  "seaworthy-lab",
  "seaworthy-levels",
  "seaworthy-service",
  "seaworthy-updater",
+ "serde_json",
  "url",
  "zstd",
 ]
