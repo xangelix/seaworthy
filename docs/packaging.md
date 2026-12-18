@@ -595,11 +595,59 @@ outside SemVer's grammar (dot-separated identifiers of `A-Z a-z 0-9 -`, at most 
 
 ### SBOMs
 
-Beside every installable artifact, `<artifact>.cdx.json` (CycloneDX 1.6): the artifact (package
+Beside every installable artifact, `<artifact>.cdx.json` (CycloneDX 1.7): the artifact (package
 name, version, vendor, SHA-512, format, target, sequence and build metadata), every file it installs
-with its SHA-256, generated files included, and every Rust crate compiled into its binaries when
-they were built with `cargo auditable`. The document is byte-reproducible (its serial number derives
-from the artifact's SHA-512, its timestamp is `SOURCE_DATE_EPOCH`).
+with its SHA-256, generated files included, every Rust crate compiled into its binaries when
+they were built with `cargo auditable`, and their cryptography (below). The document is
+byte-reproducible (its serial number derives from the artifact's SHA-512, its timestamp is
+`SOURCE_DATE_EPOCH`).
+
+**Cryptography (CBOM).** A binary whose cryptography facade writes crypto-use records
+([`seaworthy-cbom`](../crates/seaworthy-cbom/README.md)) carries, in sections read without running
+it, every use of the facade its linked code refers to (what it is for, what it protects, the key it
+runs under, why it must exist, where it is defined) and the facade's header (its backend and
+module, the module's certificate status, its algorithms, protocols and operations, each
+operation's FIPS status in that build). `package` reads them from every binary of the artifact and
+adds to the same document:
+
+- each use as a `cryptographic-asset` (`use:<path>`): the algorithm's facts from the header, the
+  reason as its description, its purpose, protected data and key as `seaworthy:` properties, its
+  definition site as evidence; each protocol's cipher suites and groups, and their algorithms;
+- each key a use names (`key:<inventory id>`, a bound or unbound key slot, a class of data keys),
+  with the uses that depend on it;
+- the backend crate's component, with the module's properties, providing the uses;
+- each binary's file component, depending on its uses, with `seaworthy:crypto-scope`: `linked`
+  (exactly the uses its linked code refers to: ELF and Mach-O), `compiled` (an upper bound: a
+  Windows binary, since `package` cannot tell whether it was built with LTO, and wasm), `declared`
+  (a facade not yet on uses: its header's operations), or `none` (no records, and no cryptographic
+  asset).
+
+A binary whose records are malformed, of a format major this seaworthy does not know, or
+inconsistent (a use of a facade whose header it does not carry), fails the package, and so does a
+use of the `test` purpose: no shipped binary may carry one. Cryptography a dependency does outside
+the facade (a protocol library's own digest, a database client's password authentication) has no
+records; a reviewed file beside the workspace's dependency policy declares it (`[defaults]
+crypto-declarations`):
+
+```toml
+format = "seaworthy-crypto-declarations:1"
+
+[[declaration]]
+id = "websocket-accept"            # unique; the asset is declared:<id>
+crate = "sha1"                     # the crate that does the cryptography
+parents = ["tungstenite"]          # the crates allowed to bring it in
+algorithm = "SHA-1"
+primitive = "hash"                 # CycloneDX's primitive (optional)
+purpose = "interoperability"       # one of the use purposes
+fixed-by = "RFC 6455"              # optional: the specification that fixes it
+reached = true                     # whether the binary reaches it
+reason = "the WebSocket handshake's accept key"
+```
+
+Each entry whose crate a binary's `cargo auditable` data lists becomes a `declared:<id>` asset at
+confidence 0.6 (the crate is linked; nothing proves which of its functions are), and that binary's
+cryptography is recorded as incomplete. The dependency policy, not seaworthy, enforces that every
+such crate has an entry.
 
 `repo` publishes them beside their artifacts only with `[defaults]`'s `publish-sboms = true`. No
 client fetches one, so by default they stay in `package`'s output (the CI artifacts): yours to

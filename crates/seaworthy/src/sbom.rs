@@ -1,8 +1,8 @@
-//! A software bill of materials per artifact (step 7 of the pipeline):
-//! CycloneDX 1.6 JSON, `<artifact>.cdx.json`, beside every
+//! A software and cryptography bill of materials per artifact (step 7 of
+//! the pipeline): CycloneDX 1.7 JSON, `<artifact>.cdx.json`, beside every
 //! installable artifact.
 //!
-//! What each SBOM says:
+//! What each document says:
 //!
 //! - **The artifact** (`metadata.component`): the package name, the release
 //!   version, its supplier (the vendor), its SHA-512, and its format,
@@ -19,6 +19,16 @@
 //!   `pkg:cargo/<name>@<version>` purl; build-time-only crates (build
 //!   scripts, proc macros) are left out, as they ship nothing. A binary
 //!   without the section contributes its file entry only.
+//! - **Every binary's cryptography** (type `cryptographic-asset`), when its
+//!   cryptography facade writes crypto-use records (`seaworthy-cbom`): each
+//!   use linked code refers to, with its purpose, what it protects, its key
+//!   and its reason; the algorithms, protocols and module the facade's
+//!   header states; the keys the uses name. Each binary's file component
+//!   says how exact its list is (`seaworthy:crypto-scope`: `linked`,
+//!   `compiled`, `declared`, or `none` without records). A binary with a
+//!   use of the `test` purpose is refused. Third-party crates' cryptography
+//!   comes from the workspace's reviewed declarations
+//!   ([`crate::crypto_declarations`]), at lower confidence.
 //!
 //! The document is byte-reproducible: components and dependencies are
 //! sorted, the serial number is a version 8 UUID derived from the
@@ -27,6 +37,8 @@
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
+use seaworthy_cbom::cyclonedx::{Assets, Binary, Dependency};
+use seaworthy_cbom::{Architecture, Lto, Purpose, Scope};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
@@ -195,32 +207,33 @@ pub fn sbom(
         .to_ascii_lowercase();
 
     let mut components: BTreeMap<String, Value> = BTreeMap::new();
-    let mut dependencies: BTreeMap<String, Vec<String>> = BTreeMap::new();
+    let mut dependencies: BTreeMap<String, Dependency> = BTreeMap::new();
     let mut top: Vec<String> = Vec::new();
+    let declarations = crate::crypto_declarations::load(config)?;
+    let mut assets = Assets::new();
     for file in artifact.files {
         let file_ref = format!("file:{}", file.path);
         top.push(file_ref.clone());
-        components.insert(
-            file_ref.clone(),
-            json!({
-                "type": "file",
-                "bom-ref": file_ref,
-                "name": file.path,
-                "hashes": [{"alg": "SHA-256", "content": file.sha256}],
-            }),
-        );
-        let Some(binary) = &file.binary else { continue };
-        let data = std::fs::read(binary).map_err(|e| DistError::io(binary, e))?;
-        let Some(crates) = auditable_crates(&data)? else {
+        let mut component = json!({
+            "type": "file",
+            "bom-ref": file_ref,
+            "name": file.path,
+            "hashes": [{"alg": "SHA-256", "content": file.sha256}],
+        });
+        let Some(binary) = &file.binary else {
+            components.insert(file_ref, component);
             continue;
         };
+        let data = std::fs::read(binary).map_err(|e| DistError::io(binary, e))?;
+        let crates = auditable_crates(&data)?;
         let mut roots = Vec::new();
-        for c in &crates {
+        let linked: &[Crate] = crates.as_deref().unwrap_or_default();
+        for c in linked {
             if c.kind != "runtime" {
                 continue;
             }
             let reference = crate_ref(c);
-            let mut component = json!({
+            let mut crate_component = json!({
                 // The binary's own crate is the application; the rest are
                 // libraries it links.
                 "type": if c.root { "application" } else { "library" },
@@ -229,27 +242,63 @@ pub fn sbom(
                 "version": c.version,
             });
             if c.source == "crates.io"
-                && let Some(object) = component.as_object_mut()
+                && let Some(object) = crate_component.as_object_mut()
             {
                 object.insert("purl".to_owned(), Value::String(reference.clone()));
             }
-            components.insert(reference.clone(), component);
+            components.insert(reference.clone(), crate_component);
             let depends: Vec<String> = c
                 .dependencies
                 .iter()
-                .filter_map(|i| crates.get(*i))
+                .filter_map(|i| linked.get(*i))
                 .filter(|d| d.kind == "runtime")
                 .map(crate_ref)
                 .collect();
-            let entry = dependencies.entry(reference.clone()).or_default();
-            entry.extend(depends);
+            dependencies
+                .entry(reference.clone())
+                .or_default()
+                .depends_on
+                .extend(depends);
             if c.root {
                 roots.push(reference);
             }
         }
-        dependencies.entry(file_ref).or_default().extend(roots);
+        dependencies
+            .entry(file_ref.clone())
+            .or_default()
+            .depends_on
+            .extend(roots);
+        let records = crypto_records(&file.path, &data)?;
+        let crypto = add_cryptography(
+            &mut assets,
+            &file_ref,
+            records.as_ref(),
+            crates.as_deref(),
+            &declarations,
+            artifact.target,
+        )
+        .map_err(|e| DistError::Layout(format!("{}: {e}", file.path)))?;
+        if let Some(object) = component.as_object_mut() {
+            object.insert(
+                "properties".to_owned(),
+                Value::Array(
+                    crypto
+                        .into_iter()
+                        .map(|(name, value)| json!({"name": name, "value": value}))
+                        .collect(),
+                ),
+            );
+        }
+        components.insert(file_ref, component);
     }
-    dependencies.insert("artifact".to_owned(), top);
+    dependencies
+        .entry("artifact".to_owned())
+        .or_default()
+        .depends_on
+        .extend(top);
+    let compositions = assets
+        .merge_into(&mut components, &mut dependencies)
+        .map_err(|e| DistError::Layout(format!("the artifact's cryptography: {e}")))?;
 
     let mut properties = vec![
         json!({"name": "seaworthy:format", "value": artifact.format}),
@@ -260,9 +309,9 @@ pub fn sbom(
         properties.push(json!({"name": "seaworthy:build", "value": build}));
     }
     properties.push(json!({"name": "seaworthy:file", "value": artifact.path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default()}));
-    let doc = json!({
+    let mut doc = json!({
         "bomFormat": "CycloneDX",
-        "specVersion": "1.6",
+        "specVersion": seaworthy_cbom::cyclonedx::SPEC_VERSION,
         "serialNumber": format!("urn:uuid:{serial}"),
         "version": 1,
         "metadata": {
@@ -285,17 +334,80 @@ pub fn sbom(
         },
         "components": components.into_values().collect::<Vec<_>>(),
         "dependencies": dependencies
-            .into_iter()
-            .map(|(reference, mut depends)| {
-                depends.sort();
-                depends.dedup();
-                json!({"ref": reference, "dependsOn": depends})
-            })
+            .iter()
+            .map(|(reference, dependency)| dependency.to_json(reference))
             .collect::<Vec<_>>(),
     });
+    if !compositions.is_empty()
+        && let Some(object) = doc.as_object_mut()
+    {
+        object.insert("compositions".to_owned(), Value::Array(compositions));
+    }
     let text = serde_json::to_string_pretty(&canonical(doc))
         .map_err(|e| DistError::Layout(e.to_string()))?;
     Ok(format!("{text}\n"))
+}
+
+/// The crypto-use records of the binary installed at `path`: `None` when
+/// it has none (or is no binary).
+///
+/// # Errors
+/// [`DistError::Layout`] for records that cannot be read (malformed,
+/// inconsistent, of a format major this seaworthy does not know), and for
+/// a use of the `test` purpose, which no shipped binary may carry.
+pub fn crypto_records(
+    path: &str,
+    binary: &[u8],
+) -> Result<Option<seaworthy_cbom::read::BinaryCbom>, DistError> {
+    let records = seaworthy_cbom::read::read_binary(binary)
+        .map_err(|e| DistError::Layout(format!("{path}: {e}")))?;
+    if let Some(records) = &records
+        && let Some(test) = records
+            .cbom
+            .uses
+            .iter()
+            .find(|u| u.purpose.purpose() == Some(Purpose::Test))
+    {
+        return Err(DistError::Layout(format!(
+            "{path}: the crypto use {} has the test purpose, which a shipped binary may not carry (a test-only use reached production code)",
+            test.path
+        )));
+    }
+    Ok(records)
+}
+
+/// Adds one binary's cryptography to `assets`: its records' assets, and
+/// the declared third-party implementations among its crates. Returns the
+/// properties of its file component.
+fn add_cryptography(
+    assets: &mut Assets,
+    file_ref: &str,
+    records: Option<&seaworthy_cbom::read::BinaryCbom>,
+    crates: Option<&[Crate]>,
+    declarations: &[seaworthy_cbom::cyclonedx::Declaration],
+    target: &str,
+) -> Result<Vec<(String, String)>, seaworthy_cbom::cyclonedx::MappingError> {
+    let runtime = || crates.into_iter().flatten().filter(|c| c.kind == "runtime");
+    let library_ref = |name: &str, version: &str| {
+        runtime()
+            .find(|c| c.name == name && c.version == version)
+            .map(crate_ref)
+    };
+    // seaworthy never builds, so it cannot tell whether a binary was built
+    // with LTO: a PE binary's list is then an upper bound (`compiled`).
+    let (scope, architecture) = match records {
+        Some(records) => (records.scope(Lto::Unknown), records.architecture),
+        None => (Scope::None, Architecture::from_target_triple(target)),
+    };
+    let binary = Binary::new(file_ref, records.map(|r| &r.cbom), scope, architecture)
+        .with_dependencies_complete(crates.is_some());
+    let properties = assets.add_binary(&binary, &library_ref)?;
+    for declaration in declarations {
+        if let Some(linked) = runtime().find(|c| c.name == declaration.crate_name) {
+            assets.add_declaration(file_ref, declaration, &crate_ref(linked), architecture)?;
+        }
+    }
+    Ok(properties)
 }
 
 /// The SBOM file of an artifact: `<artifact>.cdx.json`.

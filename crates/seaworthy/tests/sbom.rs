@@ -120,7 +120,7 @@ fn an_sbom_names_the_artifact_its_files_and_its_crates() {
     );
     let doc = document(&text);
     assert_eq!(doc["bomFormat"], "CycloneDX");
-    assert_eq!(doc["specVersion"], "1.6");
+    assert_eq!(doc["specVersion"], "1.7");
     let serial = doc["serialNumber"].as_str().unwrap();
     assert!(
         serial.starts_with("urn:uuid:") && serial.len() == 45,
@@ -225,6 +225,27 @@ fn an_sbom_names_the_artifact_its_files_and_its_crates() {
         depends("file:/opt/acme/tool/AcmeTool"),
         ["crate:acme_tool@0.1.0:local"]
     );
+    // A binary without crypto-use records says so, and gets no
+    // cryptographic asset; a file that is no binary gets no such property.
+    let file = |reference: &str| {
+        doc["components"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|c| c["bom-ref"] == reference)
+            .unwrap()
+            .clone()
+    };
+    assert_eq!(
+        file("file:/opt/acme/tool/AcmeTool")["properties"],
+        serde_json::json!([{"name": "seaworthy:crypto-scope", "value": "none"}])
+    );
+    assert!(
+        file("file:/usr/lib/systemd/system/acme.service")
+            .get("properties")
+            .is_none()
+    );
+    assert!(doc.get("compositions").is_none());
     assert_eq!(
         depends("crate:acme_tool@0.1.0:local"),
         [

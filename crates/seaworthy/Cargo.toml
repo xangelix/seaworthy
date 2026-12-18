@@ -56,6 +56,9 @@ seaworthy-crypto.workspace = true
 # re-exported), the bounded process runner and the OpenPGP checks: the
 # release side and the update helper can never disagree on the format.
 seaworthy-updater.workspace = true
+# The crypto-use records each binary carries (read without running it) and
+# their CycloneDX mapping: the CBOM part of every SBOM.
+seaworthy-cbom = { workspace = true, features = ["read", "cyclonedx"] }
 # Key files and command signers' output are hex.
 hex.workspace = true
 # Secret key material is wiped on drop.
@@ -111,6 +114,8 @@ signal-hook.workspace = true
 
 [dev-dependencies]
 base64.workspace = true
+# The records the CBOM tests' binaries carry.
+seaworthy-cbom = { workspace = true, features = ["alloc"] }
 bytes.workspace = true
 futures-util = { workspace = true, features = ["std"] }
 hex.workspace = true

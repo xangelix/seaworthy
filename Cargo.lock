@@ -1956,6 +1956,7 @@ dependencies = [
  "quick-xml",
  "reqwest",
  "rustls-platform-verifier",
+ "seaworthy-cbom",
  "seaworthy-crypto",
  "seaworthy-levels",
  "seaworthy-service",
