@@ -13,7 +13,7 @@ Resolution; its validated predecessor is AWS-LC 3, certificate #5314), built fro
 
 `seaworthy-crypto` declares a **range** of both crates (`aws-lc-fips-sys >=0.14.2, <0.15`,
 `aws-lc-rs >=1.18.2, <2`), not exact pins: an exact pin in a library forces every library in a
-graph (seaworthy-crypto, carpc_crypto, an application's own) to move in lockstep. The
+graph (seaworthy-crypto, another cryptography crate's, an application's own) to move in lockstep. The
 application's `Cargo.lock` picks the releases, and the **FIPS allowlist**,
 `crates/seaworthy-crypto/fips-allowlist.txt`, decides which of them a FIPS build may link:
 
@@ -49,13 +49,12 @@ every point:
 **Applications pin exactly, in their own lockfile.** Commit `Cargo.lock`, name the module in
 `seaworthy.toml` (`[defaults] fips-module`, below), and have CI check that the locked
 `aws-lc-fips-sys` and `aws-lc-rs` are on the allowlist and that `aws-lc-fips-sys` is the declared
-module (carpc's `scripts/check-fips-lock.sh` does this for a carpc application). A `cargo
+module (`scripts/check-fips-lock.sh` does this for this repository's lockfiles). A `cargo
 update` that moves the module then fails CI until the declaration moves with it, a reviewed edit.
 
-The same file, byte for byte, is kept in carpc (`crates/carpc_crypto/fips-allowlist.txt`) and
-tg_spade (`crates/spade-aws-lc-fips/fips-allowlist.txt`); this repository's is the reference.
-Their lockfile checks compare their copy with the one in the seaworthy commit they build with, so
-a list that drifts fails their CI. A release joins (here first) once it has been built and
+A downstream cryptography crate that links the module itself may keep a copy of the file, byte
+for byte; this repository's is the reference. The copy's lockfile check compares it with the one
+in the seaworthy commit it builds with, so a list that drifts fails that crate's CI. A release joins (here first) once it has been built and
 checked: a FIPS build with it reports the module version and branch in FIPS mode,
 `scripts/verify-fips-binary.sh` accepts its symbols, the knobs it reads are reviewed
 (`build/knobs.rs`), and the module's status is in the table above.
@@ -225,7 +224,7 @@ module with it.
 
 Another release joins the allowlist once the module release it builds and its symbol prefix are
 confirmed: build a core with it, check it with `scripts/verify-fips-binary.sh --module <release>`,
-add it to `fips-allowlist.txt` (and carpc's and tg_spade's copies), and its status to the table
+add it to `fips-allowlist.txt` (and to downstream copies), and its status to the table
 above. Nothing else changes: the checks derive every name from the release.
 
 Call `seaworthy_crypto::module::startup_self_check()` first thing in `main` of a FIPS
