@@ -20,6 +20,7 @@ helper). It gets its formal review before the first release; items marked **Requ
 | `seaworthy-updater` | The update request API, policy, the privileged update helper, per-platform installers, relaunch | The installed host: the application (unprivileged) and the helper (root / LocalSystem) |
 | `seaworthy-service` | One service description rendered to systemd units, Windows services and launchd jobs, and the runtime glue | Build time (rendering) and the installed host (runtime) |
 | `seaworthy-launcher`, `seaworthy-levels` | Picks and loads the best per-CPU core the machine can run; reads CPU requirement records | The installed host, as the invoking user |
+| `seaworthy-cbom` | The crypto-use record format: a facade's macros write records into a binary at compile time; `package` reads them back from the built files (bounded, fail-closed, fuzzed) into each SBOM's CBOM | Build time (records) and the release pipeline (reading) |
 | `seaworthy-fsguard` | The ownership and permission audits of administrator-owned folders and files (Windows owner, DACL and reparse points read by handle; Unix owner, mode and symlinks), with each caller's policy as a parameter | The installed host, inside the helper, the service and the launcher's install-time guard |
 | This repository's CI | Tests, scans and releases seaworthy itself | GitHub-hosted runners |
 

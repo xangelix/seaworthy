@@ -24,6 +24,7 @@ repository = "https://github.com/xangelix/seaworthy"
 # needs with `name.workspace = true` (adding features locally); a dependency
 # not listed here is added here first.
 [workspace.dependencies]
+seaworthy-cbom = { version = "1.0.0", path = "crates/seaworthy-cbom" }
 seaworthy-crypto = { version = "1.0.0", path = "crates/seaworthy-crypto" }
 seaworthy-formats = { version = "1.0.0", path = "crates/seaworthy-formats" }
 seaworthy-fsguard = { version = "1.0.0", path = "crates/seaworthy-fsguard" }
