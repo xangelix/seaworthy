@@ -8,6 +8,9 @@ exclude = [
     # The launcher's end-to-end fixture product: its own workspace and
     # lockfile, built once per CPU target by scripts/launcher-e2e.sh.
     "crates/seaworthy-launcher/e2e",
+    # seaworthy-cbom's conformance fixture: its own workspace and lockfile,
+    # built once per target and profile by scripts/cbom-conformance.sh.
+    "crates/seaworthy-cbom/conformance",
 ]
 resolver = "3"
 

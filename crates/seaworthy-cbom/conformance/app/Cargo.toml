@@ -1,0 +1,17 @@
+[package]
+name = "acme-app"
+version = "1.4.0"
+edition.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[dependencies]
+acme-crypto = { path = "../facade" }
+acme-dep = { path = "../dep" }
+acme-unused = { path = "../unused" }
+seaworthy-cbom = { path = "../.." }
+
+# acme-unused is listed and never named, on purpose: none of its records
+# may reach the program.
+[lints.cargo]
+unused_dependencies = "allow"

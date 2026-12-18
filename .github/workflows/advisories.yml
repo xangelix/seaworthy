@@ -1,5 +1,6 @@
-# Advisories: `cargo deny check advisories` over all three lockfiles (the
-# workspace's, fuzz/'s and the launcher's e2e fixture's), every day, on
+# Advisories: `cargo deny check advisories` over all four lockfiles (the
+# workspace's, fuzz/'s, the launcher's e2e fixture's and seaworthy-cbom's
+# conformance fixture's), every day, on
 # main. RustSec publishes advisories, and crates.io yanks releases, on any
 # day; CI's cargo-deny job sees them only when something changes or on its
 # weekly run, and Dependabot raises no alert for a yank (deny.toml: yanked
@@ -63,6 +64,9 @@ jobs:
       - name: cargo deny check advisories (e2e fixture)
         if: ${{ !cancelled() }}
         run: cargo deny --locked --manifest-path crates/seaworthy-launcher/e2e/Cargo.toml --config deny.toml check --allow advisory-not-detected advisories
+      - name: cargo deny check advisories (CBOM conformance fixture)
+        if: ${{ !cancelled() }}
+        run: cargo deny --locked --manifest-path crates/seaworthy-cbom/conformance/Cargo.toml --config deny.toml check --allow advisory-not-detected advisories
       # The failure's output as annotations, readable without signing in
       # (.github/actions/annotate-failure).
       - name: Publish the failure's log tail
