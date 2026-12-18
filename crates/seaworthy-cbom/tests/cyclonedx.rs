@@ -665,47 +665,255 @@ fn the_mapping_is_deterministic_and_the_document_is_written_for_a_schema_check()
     std::fs::write(dir.join("seaworthy-cbom-mapping.cdx.json"), first).unwrap();
 }
 
-#[test]
-fn two_descriptions_of_one_asset_are_an_error() {
-    let cbom = cbom();
-    let mut other_bytes = facade().to_vec().unwrap();
-    other_bytes.extend(
+/// A FIPS build's facade header (a validated module at FIPS 140-3 level 1)
+/// and a standard build's, with one use of the same path: a FIPS core beside
+/// a standard build's update helper.
+fn build_of(fips: bool) -> Cbom {
+    const LEVELS: &[seaworthy_cbom::CertificationLevel] =
+        &[seaworthy_cbom::CertificationLevel::Fips140v3Level1];
+    let module = if fips {
+        Module::new("AWS-LC FIPS", "3.0.0")
+            .with_fips_build(true)
+            .with_certificate(CertificateStatus::Validated)
+            .with_certificate_number("4816")
+            .with_certification_levels(LEVELS)
+    } else {
+        Module::new("AWS-LC", "1.66.0").with_certificate(CertificateStatus::None)
+    };
+    let operations: &[Operation<'static>] = if fips {
+        &[Operation::new("aead.aes256gcm", &["aes-256-gcm"])
+            .with_functions(CryptoFunctions::of(&[
+                CryptoFunction::Encrypt,
+                CryptoFunction::Decrypt,
+            ]))
+            .with_fips(FipsFlags::NONE.with_approved().with_certified())]
+    } else {
+        &[
+            Operation::new("aead.aes256gcm", &["aes-256-gcm"]).with_functions(CryptoFunctions::of(
+                &[CryptoFunction::Encrypt, CryptoFunction::Decrypt],
+            )),
+        ]
+    };
+    let mut bytes = Header::new(
+        Facade::new("acme-crypto", "0.4.1")
+            .with_backend("aws-lc-rs", "1.19.0")
+            .with_backend_library("AWS-LC")
+            .with_module(module)
+            .with_uses_on_every_entry_point(),
+        &[AES],
+        operations,
+    )
+    .to_vec()
+    .unwrap();
+    bytes.extend(
         Use::new(
-            site("acme_server::crypto_uses::MASTER_KEY", 7),
+            Site::new(
+                "acme-updater",
+                "1.0.0",
+                "acme_updater::crypto_uses::STAGED",
+                "src/crypto_uses.rs",
+                9,
+                1,
+            ),
             "acme-crypto",
             "aead.aes256gcm",
             Purpose::Confidentiality,
-            "something else",
-            Key::Inventory("feature/acme/master-key"),
-            "a different reason",
+            "staged downloads",
+            Key::Inventory("feature/acme/staging"),
+            "a staged download must not be readable by another account",
         )
         .to_vec()
         .unwrap(),
     );
-    let other = Cbom::from_records(decode_section(&other_bytes).unwrap()).unwrap();
+    Cbom::from_records(decode_section(&bytes).unwrap()).unwrap()
+}
+
+#[test]
+fn a_fips_core_beside_a_standard_helper_is_two_descriptions_not_a_refusal() {
+    let (core, helper) = (build_of(true), build_of(false));
+    let core_ref = "file:/opt/acme/lib/libacme_core.so";
+    let helper_ref = "file:/opt/acme/AcmeUpdate";
+    let mut components: BTreeMap<String, Value> = BTreeMap::new();
+    for reference in [core_ref, helper_ref] {
+        components.insert(
+            reference.into(),
+            json!({"type": "file", "bom-ref": reference, "name": &reference[5..]}),
+        );
+    }
     let mut assets = Assets::new();
     let none = |_: &str, _: &str| None;
-    assets
-        .add_binary(
-            &Binary::new("file:/a", Some(&cbom), Scope::Linked, Architecture::X86_64),
+    for (reference, cbom) in [(core_ref, &core), (helper_ref, &helper)] {
+        assets
+            .add_binary(
+                &Binary::new(reference, Some(cbom), Scope::Linked, Architecture::X86_64),
+                &none,
+            )
+            .unwrap();
+    }
+    let mut dependencies: BTreeMap<String, Dependency> = BTreeMap::new();
+    let compositions = assets
+        .merge_into(&mut components, &mut dependencies)
+        .unwrap();
+    let doc = json!({
+        "bomFormat": "CycloneDX",
+        "specVersion": SPEC_VERSION,
+        "serialNumber": "urn:uuid:5b0f6c2e-7d1a-8e2f-9a40-3c6d2b1e0f78",
+        "version": 1,
+        "components": components.into_values().collect::<Vec<_>>(),
+        "dependencies": dependencies.iter().map(|(r, d)| d.to_json(r)).collect::<Vec<_>>(),
+        "compositions": compositions,
+    });
+    // No unqualified use: each binary has its own.
+    assert!(
+        doc["components"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|c| c["bom-ref"] != "use:acme_updater::crypto_uses::STAGED")
+    );
+    let core_use = component(
+        &doc,
+        "use:acme_updater::crypto_uses::STAGED@/opt/acme/lib/libacme_core.so",
+    );
+    let helper_use = component(
+        &doc,
+        "use:acme_updater::crypto_uses::STAGED@/opt/acme/AcmeUpdate",
+    );
+    assert_eq!(
+        core_use["cryptoProperties"]["algorithmProperties"]["certificationLevel"],
+        json!(["fips140-3-l1"])
+    );
+    assert_eq!(property(core_use, "seaworthy:fips-approved"), ["true"]);
+    assert_eq!(
+        helper_use["cryptoProperties"]["algorithmProperties"]["certificationLevel"],
+        json!(["none"])
+    );
+    assert_eq!(property(helper_use, "seaworthy:fips-approved"), ["false"]);
+    // Each binary depends on its own; both on the one key.
+    assert_eq!(
+        depends_on(&doc, core_ref),
+        ["use:acme_updater::crypto_uses::STAGED@/opt/acme/lib/libacme_core.so"]
+    );
+    assert_eq!(
+        depends_on(&doc, helper_ref),
+        ["use:acme_updater::crypto_uses::STAGED@/opt/acme/AcmeUpdate"]
+    );
+    for variant in [
+        "use:acme_updater::crypto_uses::STAGED@/opt/acme/lib/libacme_core.so",
+        "use:acme_updater::crypto_uses::STAGED@/opt/acme/AcmeUpdate",
+    ] {
+        assert_eq!(depends_on(&doc, variant), ["key:feature/acme/staging"]);
+    }
+    // The backend: what both say, and provides both; the module on each
+    // binary.
+    let library = component(&doc, "pkg:cargo/aws-lc-rs@1.19.0");
+    assert_eq!(property(library, "seaworthy:crypto-library"), ["AWS-LC"]);
+    assert!(property(library, "seaworthy:crypto-module").is_empty());
+    assert_eq!(provides(&doc, "pkg:cargo/aws-lc-rs@1.19.0").len(), 2);
+    let core_file = component(&doc, core_ref);
+    assert_eq!(
+        property(core_file, "seaworthy:crypto-module"),
+        ["AWS-LC FIPS 3.0.0"]
+    );
+    assert_eq!(
+        property(core_file, "seaworthy:crypto-module-fips-build"),
+        ["true"]
+    );
+    assert_eq!(
+        property(core_file, "seaworthy:crypto-module-certification-level"),
+        ["fips140-3-l1"]
+    );
+    let helper_file = component(&doc, helper_ref);
+    assert_eq!(
+        property(helper_file, "seaworthy:crypto-module"),
+        ["AWS-LC 1.66.0"]
+    );
+    assert_eq!(
+        property(helper_file, "seaworthy:crypto-module-fips-build"),
+        ["false"]
+    );
+    // The same records in two binaries stay one asset.
+    let mut same = Assets::new();
+    for reference in [core_ref, helper_ref] {
+        same.add_binary(
+            &Binary::new(reference, Some(&core), Scope::Linked, Architecture::X86_64),
             &none,
         )
         .unwrap();
-    // The same records in a second binary merge.
-    assets
-        .add_binary(
-            &Binary::new("file:/b", Some(&cbom), Scope::Linked, Architecture::X86_64),
-            &none,
+    }
+    let (mut c, mut d) = (BTreeMap::new(), BTreeMap::new());
+    for reference in [core_ref, helper_ref] {
+        c.insert(
+            reference.to_owned(),
+            json!({"type": "file", "bom-ref": reference}),
+        );
+    }
+    same.merge_into(&mut c, &mut d).unwrap();
+    assert!(c.contains_key("use:acme_updater::crypto_uses::STAGED"));
+    assert_eq!(c.keys().filter(|k| k.starts_with("use:")).count(), 1);
+    let dir = std::path::Path::new(env!("CARGO_TARGET_TMPDIR"));
+    std::fs::write(
+        dir.join("seaworthy-cbom-two-builds.cdx.json"),
+        serde_json::to_string_pretty(&doc).unwrap(),
+    )
+    .unwrap();
+}
+
+#[test]
+fn a_binary_that_contradicts_itself_is_an_error() {
+    // Two facades in one binary state one algorithm id differently: their
+    // protocols' `alg:aes-256-gcm` cannot be both.
+    let facade = |name: &'static str, aes: Algorithm<'static>| {
+        const SUITE: &[CipherSuite<'static>] = &[CipherSuite::new(
+            "TLS_AES_256_GCM_SHA384",
+            "0x13,0x02",
+            &["aes-256-gcm"],
+        )];
+        let algorithms = Vec::leak(vec![
+            aes,
+            Algorithm::protocol("tls", "TLS", ProtocolType::Tls).with_cipher_suites(SUITE),
+        ]);
+        let mut bytes = Header::new(
+            Facade::new(name, "1.0.0").with_uses_on_every_entry_point(),
+            algorithms,
+            &[Operation::new("tls.client", &["tls"])],
         )
+        .to_vec()
         .unwrap();
+        let path: &'static str = format!("{name}::crypto_uses::FETCH").leak();
+        bytes.extend(
+            Use::new(
+                Site::new(name, "1.0.0", path, "src/crypto_uses.rs", 1, 1),
+                name,
+                "tls.client",
+                Purpose::Transport,
+                "a fetch",
+                Key::Ephemeral,
+                "it crosses the network",
+            )
+            .to_vec()
+            .unwrap(),
+        );
+        bytes
+    };
+    let bytes = [
+        facade("acme-a", AES),
+        facade(
+            "acme-b",
+            Algorithm::new("aes-256-gcm", "AES-GCM-256", Primitive::Ae),
+        ),
+    ]
+    .concat();
+    let cbom = Cbom::from_records(decode_section(&bytes).unwrap()).unwrap();
+    let mut assets = Assets::new();
     assert_eq!(
         assets
             .add_binary(
-                &Binary::new("file:/c", Some(&other), Scope::Linked, Architecture::X86_64),
-                &none
+                &Binary::new("file:/x", Some(&cbom), Scope::Linked, Architecture::X86_64),
+                &|_, _| None
             )
             .unwrap_err(),
-        MappingError::Conflict("use:acme_server::crypto_uses::MASTER_KEY".into())
+        MappingError::Conflict("alg:aes-256-gcm".into())
     );
     // A binary without records: its scope, nothing else.
     let mut empty = Assets::new();
@@ -713,7 +921,7 @@ fn two_descriptions_of_one_asset_are_an_error() {
         empty
             .add_binary(
                 &Binary::new("file:/d", None, Scope::None, Architecture::X86_64),
-                &none
+                &|_, _| None
             )
             .unwrap(),
         [("seaworthy:crypto-scope".to_owned(), "none".to_owned())]

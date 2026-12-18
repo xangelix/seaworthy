@@ -19,6 +19,8 @@ and on-disk formats change only in a new major version.
   and any use of the `test` purpose. Every binary's file component gains `seaworthy:crypto-scope`
   (`none` without records). `[defaults] crypto-declarations` names a reviewed file of third-party
   crates' cryptography (`seaworthy-crypto-declarations:1`), written as lower-confidence assets.
+  Binaries of one artifact that describe a use differently (a FIPS core beside a standard build's
+  helper) each get their own asset (`use:<path>@<install path>`), not a refusal.
 
 ## 1.0.0 (2026-12-11)
 

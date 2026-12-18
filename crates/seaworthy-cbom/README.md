@@ -213,8 +213,17 @@ merged into the document that already lists the binary's files and crates:
   dependency policy): `declared:<id>` by `manifest-analysis` at confidence 0.6, which its crate's
   component `provides`.
 
-Every list is sorted, so the same records give the same bytes. A bom-ref two binaries describe
-differently is an error, never a silent choice.
+- **binaries that differ**: a document's binaries are built apart (a FIPS core beside a standard
+  build's update helper), so one use can have two descriptions. A ref every binary that carries it
+  describes the same way stays `use:<path>` (`alg:<id>`, `op:…`, `declared:<id>`); a ref they
+  describe differently becomes `<ref>@<install path>` for each binary, the binary's component
+  `dependsOn` its own, and the refs inside its assets (a suite's algorithms, a data key's sealing
+  use) follow. A backend property the binaries disagree on (`seaworthy:crypto-module-fips-build`)
+  goes on each binary's component instead of the library's.
+
+Every list is sorted, so the same records give the same bytes. One binary that describes one ref
+two ways (two of its facades stating one algorithm id differently) contradicts itself: an error,
+never a silent choice.
 
 ## See also
 

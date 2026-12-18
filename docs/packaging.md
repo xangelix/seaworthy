@@ -622,6 +622,13 @@ adds to the same document:
   (a facade not yet on uses: its header's operations), or `none` (no records, and no cryptographic
   asset).
 
+An artifact's binaries are built apart, so they can describe one use differently: a FIPS core beside
+a standard build's update helper. A use (or algorithm) every binary describes the same way is one
+asset; one they describe differently is one per binary, `use:<path>@<install path>`, each binary
+depending on its own, and a module property they disagree on (`seaworthy:crypto-module-fips-build`)
+goes on each binary's file component. A validated module's certificate level, where its facade
+states it, is each listed operation's `certificationLevel` (`fips140-3-l1`).
+
 A binary whose records are malformed, of a format major this seaworthy does not know, or
 inconsistent (a use of a facade whose header it does not carry), fails the package, and so does a
 use of the `test` purpose: no shipped binary may carry one. Cryptography a dependency does outside

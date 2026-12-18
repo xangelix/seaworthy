@@ -22,8 +22,8 @@ use seaworthy::config::Config;
 use seaworthy::inputs::{LINUX, WINDOWS};
 use seaworthy::package::{Kind, Options, Signing, package};
 use seaworthy_cbom::{
-    Algorithm, CertificateStatus, CryptoFunction, CryptoFunctions, Facade, FipsFlags, Header, Key,
-    Mode, Module, Operation, Primitive, Purpose, Site, Use,
+    Algorithm, CertificateStatus, CertificationLevel, CryptoFunction, CryptoFunctions, Facade,
+    FipsFlags, Header, Key, Mode, Module, Operation, Primitive, Purpose, Site, Use,
 };
 use serde_json::Value;
 
@@ -506,4 +506,140 @@ fn the_declarations_file_is_checked() {
     ] {
         assert!(parse(text).is_err(), "{case} was accepted");
     }
+}
+
+/// A FIPS build's header: a validated module at FIPS 140-3 level 1.
+fn fips_header() -> Vec<u8> {
+    const LEVELS: &[CertificationLevel] = &[CertificationLevel::Fips140v3Level1];
+    const OPERATIONS: &[Operation<'static>] = &[Operation::new("aead.aes256gcm", &["aes-256-gcm"])
+        .with_functions(CryptoFunctions::of(&[
+            CryptoFunction::Keygen,
+            CryptoFunction::Encrypt,
+            CryptoFunction::Decrypt,
+        ]))
+        .with_fips(FipsFlags::NONE.with_approved().with_certified())];
+    Header::new(
+        Facade::new("acme-crypto", "0.4.1")
+            .with_features(&["fips"])
+            .with_backend("aws-lc-rs", "1.19.0")
+            .with_backend_library("AWS-LC")
+            .with_module(
+                Module::new("AWS-LC FIPS", "3.0.0")
+                    .with_fips_build(true)
+                    .with_certificate(CertificateStatus::Validated)
+                    .with_certificate_number("4816")
+                    .with_certification_levels(LEVELS),
+            )
+            .with_uses_on_every_entry_point(),
+        &[AES],
+        OPERATIONS,
+    )
+    .to_vec()
+    .unwrap()
+}
+
+/// FIPS cores beside a standard build's update helper, each with the same
+/// use.
+fn fips_cores_and_a_standard_helper(root: &Path) {
+    artifacts(root);
+    for cpu in CPUS {
+        write(
+            root,
+            &format!("{LINUX}/cores/{cpu}/libacme_core.so"),
+            &Elf {
+                sections: vec![
+                    (".cpureq".into(), record(LINUX, cpu, V2)),
+                    (".dep-v0".into(), dep_v0()),
+                    (".cbom".into(), fips_header()),
+                    (
+                        ".cbom.acme_core.STORAGE".into(),
+                        aead_use("STORAGE", Purpose::Confidentiality),
+                    ),
+                ],
+                needed: vec!["libc.so.6".into()],
+                symbols: vec![("seaworthy_core_main".into(), true)],
+                ..Elf::default()
+            }
+            .build(),
+        );
+    }
+    write(
+        root,
+        &format!("{LINUX}/helper/AcmeToolUpdate"),
+        &Elf {
+            sections: vec![
+                (".dep-v0".into(), dep_v0()),
+                (".cbom".into(), header()),
+                (
+                    ".cbom.acme_core.STORAGE".into(),
+                    aead_use("STORAGE", Purpose::Confidentiality),
+                ),
+            ],
+            needed: vec!["libc.so.6".into()],
+            interp: Some(common::LOADER.into()),
+            ..Elf::default()
+        }
+        .build(),
+    );
+}
+
+#[test]
+fn a_fips_core_beside_a_standard_helper_is_described_per_binary() {
+    let tmp = tempfile::tempdir().unwrap();
+    let declarations = tmp.path().join("crypto-declarations.toml");
+    std::fs::write(&declarations, DECLARATIONS).unwrap();
+    let config = config(&declarations);
+    let built = build(tmp.path(), &config, fips_cores_and_a_standard_helper).unwrap();
+    let (tar, bytes) = sbom_of(&built, ".tar.zst.cdx.json");
+    let helper = component(&tar, |r| r.starts_with("file:") && r.contains("/libexec/"));
+    let helper_ref = helper[0]["bom-ref"].as_str().unwrap().to_owned();
+    let cores: Vec<String> = component(&tar, |r| {
+        r.starts_with("file:") && r.contains("libacme_core")
+    })
+    .iter()
+    .map(|c| c["bom-ref"].as_str().unwrap().to_owned())
+    .collect();
+    assert_eq!(cores.len(), 2);
+    // Three binaries, two descriptions: each binary its own use.
+    let uses = component(&tar, |r| r.starts_with("use:"));
+    assert_eq!(uses.len(), 3, "{uses:?}");
+    for binary in cores.iter().chain([&helper_ref]) {
+        let own = format!(
+            "use:acme_core::crypto_uses::STORAGE@{}",
+            binary.strip_prefix("file:").unwrap()
+        );
+        assert!(
+            dependency(&tar, binary, "dependsOn").contains(&own.as_str()),
+            "{binary}"
+        );
+        let asset = component(&tar, |r| r == own)[0];
+        let level = &asset["cryptoProperties"]["algorithmProperties"]["certificationLevel"];
+        if binary == &helper_ref {
+            assert_eq!(*level, serde_json::json!(["none"]));
+            assert_eq!(property(asset, "seaworthy:fips-approved"), ["true"]);
+        } else {
+            assert_eq!(*level, serde_json::json!(["fips140-3-l1"]));
+        }
+    }
+    // The module: on each binary, since they disagree.
+    for core in &cores {
+        let file = component(&tar, |r| r == core)[0];
+        assert_eq!(
+            property(file, "seaworthy:crypto-module-fips-build"),
+            ["true"]
+        );
+        assert_eq!(
+            property(file, "seaworthy:crypto-module"),
+            ["AWS-LC FIPS 3.0.0"]
+        );
+    }
+    assert_eq!(
+        property(helper[0], "seaworthy:crypto-module-fips-build"),
+        ["false"]
+    );
+    let backend = component(&tar, |r| r == "pkg:cargo/aws-lc-rs@1.19.0")[0];
+    assert_eq!(property(backend, "seaworthy:crypto-library"), ["AWS-LC"]);
+    assert!(property(backend, "seaworthy:crypto-module").is_empty());
+    let dir = Path::new(env!("CARGO_TARGET_TMPDIR"));
+    std::fs::write(dir.join("seaworthy-package-two-builds.cdx.json"), bytes).unwrap();
 }

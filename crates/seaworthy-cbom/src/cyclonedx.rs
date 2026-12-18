@@ -20,9 +20,11 @@
 //! ([`Declaration`]) becomes `declared:<id>`, by `manifest-analysis` at
 //! confidence 0.6, which its crate's component `provides`.
 //!
-//! Every list is sorted, so the same records give the same bytes. A bom-ref
-//! two binaries give different contents is an error ([`MappingError`]),
-//! never a silent choice.
+//! | Two binaries that differ | a ref every binary describes the same way stays as it is; one they describe differently (a FIPS build's use beside a standard build's) is `<ref>@<install path>` for each binary, and each binary's dependencies follow; a backend property they disagree on goes on each binary's component |
+//!
+//! Every list is sorted, so the same records give the same bytes. A binary
+//! that describes one ref two ways contradicts itself: an error
+//! ([`MappingError`]), never a silent choice.
 
 use alloc::borrow::ToOwned as _;
 use alloc::collections::{BTreeMap, BTreeSet};
@@ -74,9 +76,13 @@ fn purl_component(text: &str) -> String {
 #[derive(Clone, Debug, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum MappingError {
-    /// The bom-ref, which two binaries (or two of one binary's facades)
-    /// describe differently: one document cannot hold both.
+    /// The bom-ref, which one binary describes two ways (two of its
+    /// facades, say), or which the document already holds with other
+    /// contents.
     Conflict(String),
+    /// A binary whose component the document lacks, where its properties
+    /// must go (the bom-ref).
+    MissingComponent(String),
 }
 
 impl core::fmt::Display for MappingError {
@@ -84,8 +90,11 @@ impl core::fmt::Display for MappingError {
         match self {
             Self::Conflict(reference) => write!(
                 f,
-                "{reference} is described differently by two binaries of one document"
+                "{reference} is described two ways by one binary, or differs from the document's"
             ),
+            Self::MissingComponent(reference) => {
+                write!(f, "the document has no component {reference}")
+            }
         }
     }
 }
@@ -258,7 +267,8 @@ struct KeyFacts {
     slots: BTreeSet<String>,
     types: BTreeSet<&'static str>,
     sizes: BTreeSet<u64>,
-    sealed_by: BTreeSet<String>,
+    /// The sealing uses' base refs, by the binary that names them.
+    sealed_by: BTreeSet<(String, String)>,
 }
 
 /// What the records say about a backend crate.
@@ -266,19 +276,76 @@ struct KeyFacts {
 struct LibraryFacts {
     name: String,
     version: String,
-    properties: BTreeMap<String, String>,
+    /// The binaries whose facades run on the backend.
+    binaries: BTreeSet<String>,
+    /// Each property's value, by the binary that states it.
+    properties: BTreeMap<String, BTreeMap<String, String>>,
     references: BTreeSet<(String, String)>,
 }
 
+/// A dependency edge a binary's records give, between base refs.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
+struct Edge {
+    binary: String,
+    from: String,
+    to: String,
+    provides: bool,
+}
+
 /// The cryptographic assets of a document's binaries, collected binary by
-/// binary.
+/// binary under their base refs (`use:<path>`, `alg:<id>`, …) and resolved
+/// when merged: a ref every binary describes the same way stays as it is,
+/// and a ref binaries describe differently is qualified per binary.
 #[derive(Default)]
 pub struct Assets {
-    components: BTreeMap<String, Value>,
+    /// The binary being added.
+    current: String,
+    /// Each binary's assets, by base ref, then by binary.
+    scoped: BTreeMap<String, BTreeMap<String, Value>>,
     keys: BTreeMap<String, KeyFacts>,
-    dependencies: BTreeMap<String, Dependency>,
+    edges: BTreeSet<Edge>,
     libraries: BTreeMap<String, LibraryFacts>,
     compositions: BTreeMap<String, &'static str>,
+}
+
+/// The qualifier of a binary's refs: its component's bom-ref without the
+/// `file:` prefix (its install path).
+fn qualifier(binary: &str) -> &str {
+    binary.strip_prefix("file:").unwrap_or(binary)
+}
+
+/// `value` with every bom-ref a binary's assets carry (`bom-ref`, a
+/// `ref`, a cipher suite's `algorithms`) renamed by `rename`.
+fn rewrite(value: &mut Value, rename: &dyn Fn(&str) -> Option<String>) {
+    match value {
+        Value::Object(map) => {
+            for (key, inner) in map.iter_mut() {
+                match (key.as_str(), &mut *inner) {
+                    ("bom-ref" | "ref" | "algorithmRef", Value::String(text)) => {
+                        if let Some(new) = rename(text) {
+                            *text = new;
+                        }
+                    }
+                    ("algorithms", Value::Array(items)) => {
+                        for item in items {
+                            if let Value::String(text) = item
+                                && let Some(new) = rename(text)
+                            {
+                                *text = new;
+                            }
+                        }
+                    }
+                    _ => rewrite(inner, rename),
+                }
+            }
+        }
+        Value::Array(items) => {
+            for item in items {
+                rewrite(item, rename);
+            }
+        }
+        _ => {}
+    }
 }
 
 fn properties(pairs: &BTreeSet<(String, String)>) -> Value {
@@ -607,25 +674,33 @@ impl Assets {
         Self::default()
     }
 
+    /// Records the current binary's asset; the binary contradicts itself
+    /// when it gives one ref two different contents.
     fn insert(&mut self, reference: &str, component: Value) -> Result<(), MappingError> {
-        match self.components.get(reference) {
+        let per = self.scoped.entry(reference.to_owned()).or_default();
+        match per.get(&self.current) {
             Some(existing) if *existing != component => {
                 Err(MappingError::Conflict(reference.to_owned()))
             }
             Some(_) => Ok(()),
             None => {
-                self.components.insert(reference.to_owned(), component);
+                per.insert(self.current.clone(), component);
                 Ok(())
             }
         }
     }
 
+    fn edge(&mut self, from: &str, to: &str, provides: bool) {
+        self.edges.insert(Edge {
+            binary: self.current.clone(),
+            from: from.to_owned(),
+            to: to.to_owned(),
+            provides,
+        });
+    }
+
     fn depends(&mut self, from: &str, on: &str) {
-        self.dependencies
-            .entry(from.to_owned())
-            .or_default()
-            .depends_on
-            .insert(on.to_owned());
+        self.edge(from, on, false);
     }
 
     fn key(&mut self, reference: &str, name: &str) -> &mut KeyFacts {
@@ -688,10 +763,11 @@ impl Assets {
                     let (_, op) = cbom.operation_of(s)?;
                     use_refs(s, op).into_iter().next()
                 });
+                let current = self.current.clone();
                 let facts = self.key(&reference, class);
                 facts.sources.insert("data");
                 if let Some(sealing_ref) = sealing_ref {
-                    facts.sealed_by.insert(sealing_ref);
+                    facts.sealed_by.insert((current, sealing_ref));
                 }
                 if let Some(sealing_key) = sealing_key {
                     self.depends(&reference, &sealing_key);
@@ -736,6 +812,7 @@ impl Assets {
         let facts = self.libraries.entry(reference.clone()).or_default();
         backend.name.clone_into(&mut facts.name);
         backend.version.clone_into(&mut facts.version);
+        facts.binaries.insert(self.current.clone());
         let mut stated: Vec<(&str, String)> = Vec::new();
         if let Some(library) = &backend.library {
             stated.push(("seaworthy:crypto-library", library.clone()));
@@ -790,18 +867,20 @@ impl Assets {
             }
         }
         for (name, value) in stated {
-            match facts.properties.get(name) {
+            let by_binary = facts.properties.entry(name.to_owned()).or_default();
+            match by_binary.get(&self.current) {
                 Some(existing) if *existing != value => {
                     return Err(MappingError::Conflict(reference));
                 }
                 Some(_) => {}
                 None => {
-                    facts.properties.insert(name.to_owned(), value);
+                    by_binary.insert(self.current.clone(), value);
                 }
             }
         }
-        let entry = self.dependencies.entry(reference).or_default();
-        entry.provides.extend(provided.iter().cloned());
+        for asset in provided {
+            self.edge(&reference, asset, true);
+        }
         Ok(())
     }
 
@@ -833,6 +912,7 @@ impl Assets {
                 cbom.facades.len()
             ),
         ));
+        binary.bom_ref.clone_into(&mut self.current);
         let architecture = binary.architecture;
         let mut provided: BTreeMap<String, Vec<String>> = BTreeMap::new();
         for u in &cbom.uses {
@@ -1079,13 +1159,10 @@ impl Assets {
                 }],
             },
         });
+        binary_ref.clone_into(&mut self.current);
         self.insert(&reference, component)?;
         self.depends(binary_ref, &reference);
-        self.dependencies
-            .entry(crate_ref.to_owned())
-            .or_default()
-            .provides
-            .insert(reference);
+        self.edge(crate_ref, &reference, true);
         self.compositions
             .insert(binary_ref.to_owned(), "incomplete");
         Ok(())
@@ -1094,33 +1171,62 @@ impl Assets {
     /// Whether nothing was added but binaries without records.
     #[must_use]
     pub fn is_empty(&self) -> bool {
-        self.components.is_empty() && self.keys.is_empty() && self.libraries.is_empty()
+        self.scoped.is_empty() && self.keys.is_empty() && self.libraries.is_empty()
     }
 
     /// Adds the collection to a document's `components` (by bom-ref) and
-    /// `dependencies` (by ref): a backend crate the document already lists
-    /// gains the module's properties; returns the `compositions` entries,
-    /// sorted.
+    /// `dependencies` (by ref); returns the `compositions` entries, sorted.
+    ///
+    /// A ref every binary that gives it describes the same way stays as it
+    /// is; a ref binaries describe differently (a FIPS build's use beside
+    /// a standard build's) becomes `<ref>@<binary>` for each of them, the
+    /// binary's install path, and every ref of that binary's assets and
+    /// dependencies follows. A backend crate the document lists gains the
+    /// module's properties its binaries agree on; one they disagree on
+    /// goes on each binary's own component instead.
     ///
     /// # Errors
     /// [`MappingError::Conflict`] when the document already holds one of
-    /// the assets' bom-refs with other contents.
+    /// the assets' bom-refs with other contents;
+    /// [`MappingError::MissingComponent`] when a binary whose properties
+    /// must go on its component has none in `components`.
     pub fn merge_into(
         self,
         components: &mut BTreeMap<String, Value>,
         dependencies: &mut BTreeMap<String, Dependency>,
     ) -> Result<Vec<Value>, MappingError> {
-        for (reference, component) in self.components {
-            match components.get(&reference) {
-                Some(existing) if *existing != component => {
-                    return Err(MappingError::Conflict(reference));
-                }
-                _ => {
-                    components.insert(reference, component);
+        let qualified: BTreeSet<&String> = self
+            .scoped
+            .iter()
+            .filter(|(_, per)| {
+                let mut values = per.values();
+                values
+                    .next()
+                    .is_some_and(|first| values.any(|other| other != first))
+            })
+            .map(|(base, _)| base)
+            .collect();
+        let rename = |base: &str, binary: &str| -> Option<String> {
+            qualified
+                .contains(&base.to_owned())
+                .then(|| format!("{base}@{}", qualifier(binary)))
+        };
+        for (base, per) in &self.scoped {
+            for (binary, value) in per {
+                let mut value = value.clone();
+                rewrite(&mut value, &|text| rename(text, binary));
+                let reference = rename(base, binary).unwrap_or_else(|| base.clone());
+                match components.get(&reference) {
+                    Some(existing) if *existing != value => {
+                        return Err(MappingError::Conflict(reference));
+                    }
+                    _ => {
+                        components.insert(reference, value);
+                    }
                 }
             }
         }
-        for (reference, facts) in self.keys {
+        for (reference, facts) in &self.keys {
             let mut material = Map::new();
             if let [kind] = facts.types.iter().collect::<Vec<_>>().as_slice() {
                 material.insert("type".into(), json!(kind));
@@ -1131,7 +1237,12 @@ impl Assets {
             if let [size] = facts.sizes.iter().collect::<Vec<_>>().as_slice() {
                 material.insert("size".into(), json!(size));
             }
-            if let Some(sealing) = facts.sealed_by.first() {
+            let sealing = facts
+                .sealed_by
+                .iter()
+                .map(|(binary, base)| rename(base, binary).unwrap_or_else(|| base.clone()))
+                .min();
+            if let Some(sealing) = sealing {
                 material.insert(
                     "securedBy".into(),
                     json!({"mechanism": "Software", "algorithmRef": sealing}),
@@ -1154,12 +1265,31 @@ impl Assets {
                 },
                 "properties": properties(&extra),
             });
-            if components.get(&reference).is_some_and(|c| *c != component) {
-                return Err(MappingError::Conflict(reference));
+            if components.get(reference).is_some_and(|c| *c != component) {
+                return Err(MappingError::Conflict(reference.clone()));
             }
-            components.insert(reference, component);
+            components.insert(reference.clone(), component);
         }
-        for (reference, facts) in self.libraries {
+        // The module's properties the binaries agree on go on the backend;
+        // the rest on each binary.
+        let mut per_binary: BTreeMap<String, BTreeSet<(String, String)>> = BTreeMap::new();
+        for (reference, facts) in &self.libraries {
+            let mut agreed: BTreeSet<(String, String)> = BTreeSet::new();
+            for (name, by_binary) in &facts.properties {
+                // Agreed: every binary on the backend states the one value.
+                let values: BTreeSet<&String> = by_binary.values().collect();
+                let everyone = by_binary.len() == facts.binaries.len();
+                if let ([value], true) = (values.iter().collect::<Vec<_>>().as_slice(), everyone) {
+                    agreed.insert((name.clone(), (**value).clone()));
+                } else {
+                    for (binary, value) in by_binary {
+                        per_binary
+                            .entry(binary.clone())
+                            .or_default()
+                            .insert((name.clone(), value.clone()));
+                    }
+                }
+            }
             let entry = components.entry(reference.clone()).or_insert_with(|| {
                 json!({
                     "type": "library",
@@ -1169,29 +1299,11 @@ impl Assets {
                     "purl": reference,
                 })
             });
-            let Some(object) = entry.as_object_mut() else {
-                return Err(MappingError::Conflict(reference));
-            };
-            let mut pairs: BTreeSet<(String, String)> = object
-                .get("properties")
-                .and_then(Value::as_array)
-                .map(|existing| {
-                    existing
-                        .iter()
-                        .filter_map(|p| {
-                            Some((
-                                p.get("name")?.as_str()?.to_owned(),
-                                p.get("value")?.as_str()?.to_owned(),
-                            ))
-                        })
-                        .collect()
-                })
-                .unwrap_or_default();
-            pairs.extend(facts.properties);
-            if !pairs.is_empty() {
-                object.insert("properties".into(), properties(&pairs));
-            }
+            add_properties(entry, agreed, reference)?;
             if !facts.references.is_empty() {
+                let Some(object) = entry.as_object_mut() else {
+                    return Err(MappingError::Conflict(reference.clone()));
+                };
                 let mut references: Vec<Value> = object
                     .get("externalReferences")
                     .and_then(Value::as_array)
@@ -1207,10 +1319,21 @@ impl Assets {
                 object.insert("externalReferences".into(), Value::Array(references));
             }
         }
-        for (reference, dependency) in self.dependencies {
-            let entry = dependencies.entry(reference).or_default();
-            entry.depends_on.extend(dependency.depends_on);
-            entry.provides.extend(dependency.provides);
+        for (binary, pairs) in per_binary {
+            let Some(component) = components.get_mut(&binary) else {
+                return Err(MappingError::MissingComponent(binary));
+            };
+            add_properties(component, pairs, &binary)?;
+        }
+        for edge in &self.edges {
+            let from = rename(&edge.from, &edge.binary).unwrap_or_else(|| edge.from.clone());
+            let to = rename(&edge.to, &edge.binary).unwrap_or_else(|| edge.to.clone());
+            let entry = dependencies.entry(from).or_default();
+            if edge.provides {
+                entry.provides.insert(to);
+            } else {
+                entry.depends_on.insert(to);
+            }
         }
         Ok(self
             .compositions
@@ -1218,4 +1341,36 @@ impl Assets {
             .map(|(binary, aggregate)| json!({"aggregate": aggregate, "dependencies": [binary]}))
             .collect())
     }
+}
+
+/// Adds `pairs` to a component's `properties`, sorted and once each.
+fn add_properties(
+    component: &mut Value,
+    pairs: BTreeSet<(String, String)>,
+    reference: &str,
+) -> Result<(), MappingError> {
+    if pairs.is_empty() {
+        return Ok(());
+    }
+    let Some(object) = component.as_object_mut() else {
+        return Err(MappingError::Conflict(reference.to_owned()));
+    };
+    let mut all: BTreeSet<(String, String)> = object
+        .get("properties")
+        .and_then(Value::as_array)
+        .map(|existing| {
+            existing
+                .iter()
+                .filter_map(|p| {
+                    Some((
+                        p.get("name")?.as_str()?.to_owned(),
+                        p.get("value")?.as_str()?.to_owned(),
+                    ))
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+    all.extend(pairs);
+    object.insert("properties".into(), properties(&all));
+    Ok(())
 }
