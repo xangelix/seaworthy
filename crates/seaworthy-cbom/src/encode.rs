@@ -40,8 +40,8 @@
 )]
 
 use crate::model::{
-    CertificateStatus, CryptoFunctions, FipsFlags, Kind, MAX_PROTECTS, MAX_REASON, Mode, Padding,
-    Primitive, ProtocolType, Purpose, tag,
+    CertificateStatus, CertificationLevel, CryptoFunctions, FipsFlags, Kind, MAX_PROTECTS,
+    MAX_REASON, Mode, Padding, Primitive, ProtocolType, Purpose, tag,
 };
 use crate::{FORMAT_MAJOR, MAGIC, MAX_RECORD_LEN};
 
@@ -477,6 +477,7 @@ pub struct Module<'a> {
     certificate_date: Option<&'a str>,
     certificate_url: Option<&'a str>,
     symbol_prefix: Option<&'a str>,
+    certification_levels: &'a [CertificationLevel],
 }
 
 impl<'a> Module<'a> {
@@ -493,6 +494,7 @@ impl<'a> Module<'a> {
             certificate_date: None,
             certificate_url: None,
             symbol_prefix: None,
+            certification_levels: &[],
         }
     }
 
@@ -531,6 +533,15 @@ impl<'a> Module<'a> {
         self
     }
 
+    /// The levels the module's validated certificate states (FIPS 140-3
+    /// level 1, a Common Criteria EAL): only with
+    /// [`CertificateStatus::Validated`].
+    #[must_use]
+    pub const fn with_certification_levels(mut self, levels: &'a [CertificationLevel]) -> Self {
+        self.certification_levels = levels;
+        self
+    }
+
     /// The prefix of the module's symbols, where its build has one.
     #[must_use]
     pub const fn with_symbol_prefix(mut self, prefix: &'a str) -> Self {
@@ -551,6 +562,8 @@ const EMPTY_MODULE_VERSION: EncodeError =
 const EMPTY_CERTIFICATE: EncodeError = EncodeError("seaworthy-cbom: a certificate field is empty");
 const BAD_DATE: EncodeError = EncodeError("seaworthy-cbom: a certificate date is not YYYY-MM-DD");
 const EMPTY_PREFIX: EncodeError = EncodeError("seaworthy-cbom: the symbol prefix is empty");
+const LEVEL_WITHOUT_VALIDATION: EncodeError =
+    EncodeError("seaworthy-cbom: a certification level needs a validated certificate");
 const LIBRARY_WITHOUT_BACKEND: EncodeError =
     EncodeError("seaworthy-cbom: a backend library needs a backend");
 
@@ -693,6 +706,16 @@ impl<'a> Facade<'a> {
         ));
         if let Some(module) = &self.module {
             tri!(w.optional(tag::SYMBOL_PREFIX, module.symbol_prefix, EMPTY_PREFIX));
+            if !module.certification_levels.is_empty()
+                && !matches!(module.certificate, CertificateStatus::Validated)
+            {
+                return Err(LEVEL_WITHOUT_VALIDATION);
+            }
+            let mut levels = module.certification_levels;
+            while let [first, tail @ ..] = levels {
+                tri!(w.field(tag::CERTIFICATION_LEVEL, first.name().as_bytes()));
+                levels = tail;
+            }
         }
         w.end(start)
     }

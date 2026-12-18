@@ -122,7 +122,7 @@ order of the tables below.
 
 | Kind | Tag: field (encoding) — **required** |
 | --- | --- |
-| `1` facade | **`01` name**, **`02` version**, `03` enabled feature (text, a list); `04` backend crate, `05` its version (with `04`), `06` its library (with `04`); `07` module name, `08` its version (with `07`), `09` FIPS build (flag; absent: `0`), `0A` certificate status (code; absent: unknown), `0B` certificate number, `0C` date of the status statement (date), `0D` where it is published, **`0E` every cryptographic entry point takes a use (flag)**, `0F` the module's symbol prefix; `08`–`0D` and `0F` only with `07` |
+| `1` facade | **`01` name**, **`02` version**, `03` enabled feature (text, a list); `04` backend crate, `05` its version (with `04`), `06` its library (with `04`); `07` module name, `08` its version (with `07`), `09` FIPS build (flag; absent: `0`), `0A` certificate status (code; absent: unknown), `0B` certificate number, `0C` date of the status statement (date), `0D` where it is published, **`0E` every cryptographic entry point takes a use (flag)**, `0F` the module's symbol prefix, `50` a level the module's validated certificate states (text, CycloneDX's `certificationLevel` spelling but `none` and `unknown`: `fips140-3-l1` … `cc-eal7+`, `other`; a list; only with the status validated); `08`–`0D`, `0F` and `50` only with `07` |
 | `2` algorithm | **`01` facade**, **`10` id** (unique in the facade), **`11` name**; exactly one of `12` CycloneDX primitive (text, CycloneDX's spelling) and `1A` protocol type (text, CycloneDX 1.7's spelling); `13` parameter set, `14` mode, `15` padding (CycloneDX's spellings), `16` curve, `17` OID, `18` classical security level in bits (u16), `19` NIST quantum security level (u8, 0 to 6); a protocol's `1B` version (a list), `1C` cipher suite (a list), `1D` key-exchange group's algorithm id (a list, in preference order), `1E` certificate signature algorithm (a list) |
 | `3` operation | **`01` facade**, **`20` id** (unique in the facade), **`21` an algorithm id it may run (a list, at least one)**, **`22` crypto functions (u16: bit *n* is CycloneDX's *n*-th `cryptoFunctions` value)**, **`23` FIPS flags (u8: bit 0 approved by the module's indicator, bit 1 listed on a validated certificate, bit 2 refused in this build)**, `24` a condition of the approval, `25` the key-use policy it applies |
 | `4` use | **`01` facade**, **`20` operation**, **`30` crate** (its package name), **`31` its version**, **`32` the use's path** (`<crate>::<module>::<NAME>`, its id), **`33` purpose (code)**, **`34` the purpose's name** (a reader that does not know the code still reads it; a known code must carry its own name), **`35` protects** (at most 120 bytes), **`36` key form (code)**, `37` the key's text (required for every form but `none` and `ephemeral`, and absent for those: an inventory id, a slot's path, a data class, a use's path), `38` the path of the use that seals a data key (required for `data` and absent otherwise), **`39` reason** (at most 400 bytes), `3A` the specification that fixes the algorithm, **`3B` file**, **`3C` line (u32)**, **`3D` column (u32)** |
@@ -189,9 +189,11 @@ merged into the document that already lists the binary's files and crates:
   in `seaworthy:protocol-versions`), `cipherSuites` (the algorithms' `alg:<id>` refs, the IANA
   identifiers, and for TLS, DTLS and QUIC `tlsGroups` and `tlsSignatureSchemes`), and the groups as
   `relatedCryptographicAssets`; each algorithm a suite or group names is an `alg:<id>` asset, once;
-- **certification**: `certificationLevel` `none` for a standard build or a module with no
-  certificate (or one in process), `unknown` where the facade states nothing, and `unknown` for an
-  operation a validated certificate lists, since the records name the certificate, not its level;
+- **certification**: `certificationLevel` is the levels the module's validated certificate states
+  (field `50`: `fips140-3-l1`, …) for an operation the certificate lists in the module's FIPS build;
+  `none` for a standard build, a module with no certificate or one in process, and an operation the
+  certificate does not list; `unknown` where the facade states nothing, or states a validated
+  certificate without its level;
 - **the backend**: a `library` component (the document's own when it lists the crate), which
   `provides` every asset its facades' records give, with the properties `seaworthy:crypto-library`,
   `seaworthy:crypto-module`, `seaworthy:crypto-module-fips-build`, `seaworthy:crypto-module-status`

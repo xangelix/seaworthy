@@ -15,9 +15,9 @@ use seaworthy_cbom::decode::{
     Cbom, CbomError, DecodeErrorKind, KeyRecord, Record, decode_record, decode_section,
 };
 use seaworthy_cbom::{
-    Algorithm, Binding, CertificateStatus, CipherSuite, CryptoFunction, CryptoFunctions, Facade,
-    FipsFlags, Header, Key, Kind, Mode, Module, Operation, Primitive, ProtocolType, Purpose, Site,
-    Use, tag,
+    Algorithm, Binding, CertificateStatus, CertificationLevel, CipherSuite, CryptoFunction,
+    CryptoFunctions, Facade, FipsFlags, Header, Key, Kind, Mode, Module, Operation, Primitive,
+    ProtocolType, Purpose, Site, Use, tag,
 };
 
 /// A record from its kind and fields, written independently of the
@@ -849,5 +849,107 @@ fn a_binarys_records_must_agree() {
     assert_eq!(
         cbom_error(&[on("a", "M"), on("b", "N")].concat()),
         CbomError::ConflictingModules("aws-lc-rs 1.19.0".into())
+    );
+}
+
+#[test]
+fn a_validated_module_states_its_certification_levels() {
+    const LEVELS: &[CertificationLevel] = &[CertificationLevel::Fips140v3Level1];
+    const VALIDATED: Header<'static> = Header::new(
+        Facade::new("f", "1")
+            .with_module(
+                Module::new("m", "3.0")
+                    .with_fips_build(true)
+                    .with_certificate(CertificateStatus::Validated)
+                    .with_certificate_number("4816")
+                    .with_certification_levels(LEVELS),
+            )
+            .with_uses_on_every_entry_point(),
+        &[],
+        &[],
+    );
+    let expected = record(
+        1,
+        &[
+            (tag::FACADE, b"f"),
+            (tag::FACADE_VERSION, b"1"),
+            (tag::MODULE, b"m"),
+            (tag::MODULE_VERSION, b"3.0"),
+            (tag::FIPS_BUILD, &[1]),
+            (tag::CERTIFICATE_STATUS, &[3]),
+            (tag::CERTIFICATE_NUMBER, b"4816"),
+            (tag::USES_ON_EVERY_ENTRY_POINT, &[1]),
+            (tag::CERTIFICATION_LEVEL, b"fips140-3-l1"),
+        ],
+    );
+    assert_eq!(VALIDATED.to_vec().unwrap(), expected);
+    let records = decode_section(&expected).unwrap();
+    let [Record::Facade(facade)] = records.as_slice() else {
+        panic!()
+    };
+    let module = facade.module.as_ref().unwrap();
+    assert_eq!(
+        module.certification_levels,
+        [CertificationLevel::Fips140v3Level1]
+    );
+    // A level without a validated certificate is refused, both ways.
+    assert!(
+        Header::new(
+            Facade::new("f", "1").with_module(
+                Module::new("m", "3.0")
+                    .with_certificate(CertificateStatus::InProcess)
+                    .with_certification_levels(LEVELS)
+            ),
+            &[],
+            &[]
+        )
+        .try_encoded_len()
+        .is_err()
+    );
+    let in_process = record(
+        1,
+        &[
+            (tag::FACADE, b"f"),
+            (tag::FACADE_VERSION, b"1"),
+            (tag::MODULE, b"m"),
+            (tag::MODULE_VERSION, b"3.0"),
+            (tag::CERTIFICATE_STATUS, &[2]),
+            (tag::USES_ON_EVERY_ENTRY_POINT, &[1]),
+            (tag::CERTIFICATION_LEVEL, b"fips140-3-l1"),
+        ],
+    );
+    assert_eq!(
+        decode_error(&in_process),
+        DecodeErrorKind::Unexpected(tag::CERTIFICATION_LEVEL)
+    );
+    // A spelling this reader does not know, or a level without a module.
+    let unknown = record(
+        1,
+        &[
+            (tag::FACADE, b"f"),
+            (tag::FACADE_VERSION, b"1"),
+            (tag::MODULE, b"m"),
+            (tag::MODULE_VERSION, b"3.0"),
+            (tag::CERTIFICATE_STATUS, &[3]),
+            (tag::USES_ON_EVERY_ENTRY_POINT, &[1]),
+            (tag::CERTIFICATION_LEVEL, b"fips140-4-l9"),
+        ],
+    );
+    assert_eq!(
+        decode_error(&unknown),
+        DecodeErrorKind::BadValue(tag::CERTIFICATION_LEVEL)
+    );
+    let no_module = record(
+        1,
+        &[
+            (tag::FACADE, b"f"),
+            (tag::FACADE_VERSION, b"1"),
+            (tag::USES_ON_EVERY_ENTRY_POINT, &[1]),
+            (tag::CERTIFICATION_LEVEL, b"fips140-3-l1"),
+        ],
+    );
+    assert_eq!(
+        decode_error(&no_module),
+        DecodeErrorKind::Unexpected(tag::CERTIFICATION_LEVEL)
     );
 }

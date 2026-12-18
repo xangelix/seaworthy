@@ -85,7 +85,7 @@ pub use encode::{
     Algorithm, Binding, CipherSuite, EncodeError, Facade, Header, Key, Module, Operation, Site, Use,
 };
 pub use model::{
-    CertificateStatus, CryptoFunction, CryptoFunctions, FipsFlags, KeyForm, Kind, MAX_PROTECTS,
+    CertificateStatus, CertificationLevel, CryptoFunction, CryptoFunctions, FipsFlags, KeyForm, Kind, MAX_PROTECTS,
     MAX_REASON, Mode, Padding, Primitive, ProtocolType, Purpose, tag,
 };
 pub use target::{Architecture, Lto, ObjectFormat, Scope};

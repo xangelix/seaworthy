@@ -9,7 +9,7 @@
 //! | --- | --- |
 //! | A use | a `cryptographic-asset`, bom-ref `use:<path>` (one per algorithm, `use:<path>#<id>`, when its operation may run several), `assetType` `algorithm` (or `protocol`), its `description` the reason; the algorithm's facts from the facade's header; `executionEnvironment` `software-plain-ram`, `implementationPlatform` from the binary's architecture; the properties `seaworthy:operation`, `seaworthy:facade`, `seaworthy:purpose`, `seaworthy:protects`, `seaworthy:key`, `seaworthy:fixed-by`, `seaworthy:fips-approved`, `seaworthy:crate`; `evidence.identity` by `attestation` and `evidence.occurrences` at its definition |
 //! | A protocol | `protocolProperties`: `type`, `version` (when it has one), `cipherSuites` (their algorithms' refs, IANA identifiers, and for TLS, DTLS and QUIC `tlsGroups` and `tlsSignatureSchemes`), the groups as `relatedCryptographicAssets`; every algorithm a suite or group names as an `alg:<id>` asset, once |
-//! | The certificate | `certificationLevel`: `none` for a standard build or a module without a certificate, `unknown` where the facade states nothing or the records do not give the level |
+//! | The certificate | `certificationLevel`: the levels a validated certificate states (`fips140-3-l1`, …) for an operation it lists in the module's FIPS build; `none` for a standard build, a module without a certificate or one in process, and an operation the certificate does not list; `unknown` where the facade states nothing, or a validated certificate without its level |
 //! | The backend | a `library` component (the document's own when it lists the crate), which `provides` every asset its facades' records give, with the module's properties and its certificate as a `certification-report` reference |
 //! | A key | a `related-crypto-material` asset: `key:<id>` (inventory, or a slot the binary binds), `key-slot:<path>` (an unbound slot), `key:data/<crate>/<class>` (`securedBy` the sealing use); `seaworthy:key-source`; its `type` and `size` where the operations fix them. Each use `dependsOn` its key, a derived one the use it derives from |
 //! | The binary | its component `dependsOn` every asset; the properties `seaworthy:crypto-scope` and `seaworthy:crypto-records` |
@@ -28,6 +28,7 @@ use alloc::borrow::ToOwned as _;
 use alloc::collections::{BTreeMap, BTreeSet};
 use alloc::format;
 use alloc::string::{String, ToString as _};
+use alloc::vec;
 use alloc::vec::Vec;
 
 use serde_json::{Map, Value, json};
@@ -293,22 +294,33 @@ fn property(set: &mut BTreeSet<(String, String)>, name: &str, value: impl Into<S
     set.insert((name.to_owned(), value.into()));
 }
 
-/// CycloneDX's `certificationLevel` for an operation of a facade.
-fn certification(header: &FacadeHeader, operation: Option<&OperationRecord>) -> &'static str {
+/// CycloneDX's `certificationLevel` for an operation of a facade: the
+/// levels the module's validated certificate states, where the certificate
+/// lists the operation and this is the module's FIPS build.
+fn certification(header: &FacadeHeader, operation: Option<&OperationRecord>) -> Vec<&'static str> {
     let Some(module) = &header.facade.module else {
-        return "unknown";
+        return vec!["unknown"];
     };
     if !module.fips_build {
-        return "none";
+        return vec!["none"];
     }
     match module.certificate {
-        CertificateStatus::None | CertificateStatus::InProcess => "none",
+        CertificateStatus::None | CertificateStatus::InProcess => vec!["none"],
         CertificateStatus::Validated if operation.is_some_and(|o| o.fips.certified()) => {
-            // The records name the certificate, not its level.
-            "unknown"
+            if module.certification_levels.is_empty() {
+                // A validated certificate whose level the facade does not
+                // state.
+                vec!["unknown"]
+            } else {
+                module
+                    .certification_levels
+                    .iter()
+                    .map(|level| level.name())
+                    .collect()
+            }
         }
-        CertificateStatus::Validated => "none",
-        _ => "unknown",
+        CertificateStatus::Validated => vec!["none"],
+        _ => vec!["unknown"],
     }
 }
 
@@ -373,7 +385,7 @@ fn algorithm_properties(
     if let Some(operation) = operation {
         p.insert(
             "certificationLevel".into(),
-            json!([certification(header, Some(operation))]),
+            json!(certification(header, Some(operation))),
         );
     }
     if let Some(v) = algorithm.mode {
@@ -749,6 +761,17 @@ impl Assets {
             }
             if let Some(prefix) = &module.symbol_prefix {
                 stated.push(("seaworthy:crypto-module-symbol-prefix", prefix.clone()));
+            }
+            if !module.certification_levels.is_empty() {
+                let levels: Vec<&str> = module
+                    .certification_levels
+                    .iter()
+                    .map(|l| l.name())
+                    .collect();
+                stated.push((
+                    "seaworthy:crypto-module-certification-level",
+                    levels.join(", "),
+                ));
             }
             if let Some(url) = &module.certificate_url {
                 let mut comment = format!(

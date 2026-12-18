@@ -351,6 +351,68 @@ named! {
     }
 }
 
+named! {
+    /// A validated certificate's level: CycloneDX's
+    /// `algorithmProperties.certificationLevel` (but `none` and `unknown`,
+    /// which the mapping derives from the certificate's status).
+    CertificationLevel {
+        /// FIPS 140-1, level 1.
+        Fips140v1Level1 = "fips140-1-l1";
+        /// FIPS 140-1, level 2.
+        Fips140v1Level2 = "fips140-1-l2";
+        /// FIPS 140-1, level 3.
+        Fips140v1Level3 = "fips140-1-l3";
+        /// FIPS 140-1, level 4.
+        Fips140v1Level4 = "fips140-1-l4";
+        /// FIPS 140-2, level 1.
+        Fips140v2Level1 = "fips140-2-l1";
+        /// FIPS 140-2, level 2.
+        Fips140v2Level2 = "fips140-2-l2";
+        /// FIPS 140-2, level 3.
+        Fips140v2Level3 = "fips140-2-l3";
+        /// FIPS 140-2, level 4.
+        Fips140v2Level4 = "fips140-2-l4";
+        /// FIPS 140-3, level 1.
+        Fips140v3Level1 = "fips140-3-l1";
+        /// FIPS 140-3, level 2.
+        Fips140v3Level2 = "fips140-3-l2";
+        /// FIPS 140-3, level 3.
+        Fips140v3Level3 = "fips140-3-l3";
+        /// FIPS 140-3, level 4.
+        Fips140v3Level4 = "fips140-3-l4";
+        /// Common Criteria EAL1.
+        CcEal1 = "cc-eal1";
+        /// Common Criteria EAL1 augmented.
+        CcEal1Plus = "cc-eal1+";
+        /// Common Criteria EAL2.
+        CcEal2 = "cc-eal2";
+        /// Common Criteria EAL2 augmented.
+        CcEal2Plus = "cc-eal2+";
+        /// Common Criteria EAL3.
+        CcEal3 = "cc-eal3";
+        /// Common Criteria EAL3 augmented.
+        CcEal3Plus = "cc-eal3+";
+        /// Common Criteria EAL4.
+        CcEal4 = "cc-eal4";
+        /// Common Criteria EAL4 augmented.
+        CcEal4Plus = "cc-eal4+";
+        /// Common Criteria EAL5.
+        CcEal5 = "cc-eal5";
+        /// Common Criteria EAL5 augmented.
+        CcEal5Plus = "cc-eal5+";
+        /// Common Criteria EAL6.
+        CcEal6 = "cc-eal6";
+        /// Common Criteria EAL6 augmented.
+        CcEal6Plus = "cc-eal6+";
+        /// Common Criteria EAL7.
+        CcEal7 = "cc-eal7";
+        /// Common Criteria EAL7 augmented.
+        CcEal7Plus = "cc-eal7+";
+        /// Another certification level.
+        Other = "other";
+    }
+}
+
 /// A set of [`CryptoFunction`]s: an operation's field `22`, one bit per
 /// function in CycloneDX's order.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -609,6 +671,10 @@ pub mod tag {
     pub const KEY_ID: u8 = 0x41;
     /// The crate that binds the slot.
     pub const BINDING_CRATE: u8 = 0x42;
+    /// A level the module's validated certificate states (repeated: a list;
+    /// CycloneDX's `certificationLevel` spelling): only with the
+    /// certificate status `validated`.
+    pub const CERTIFICATION_LEVEL: u8 = 0x50;
 }
 
 /// The largest `protects` text: one line of at most 120 bytes.

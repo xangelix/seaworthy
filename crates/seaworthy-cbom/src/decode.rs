@@ -16,8 +16,8 @@ use alloc::string::String;
 use alloc::vec::Vec;
 
 use crate::model::{
-    CertificateStatus, CryptoFunctions, FipsFlags, KeyForm, Kind, MAX_PROTECTS, MAX_REASON, Mode,
-    Padding, Primitive, ProtocolType, Purpose, tag,
+    CertificateStatus, CertificationLevel, CryptoFunctions, FipsFlags, KeyForm, Kind, MAX_PROTECTS,
+    MAX_REASON, Mode, Padding, Primitive, ProtocolType, Purpose, tag,
 };
 use crate::{FORMAT_MAJOR, MAGIC, MAX_RECORDS_BYTES};
 
@@ -155,6 +155,8 @@ pub struct ModuleRecord {
     pub certificate_url: Option<String>,
     /// The module's symbol prefix.
     pub symbol_prefix: Option<String>,
+    /// The levels its validated certificate states.
+    pub certification_levels: Vec<CertificationLevel>,
 }
 
 /// A cipher suite of a protocol.
@@ -371,7 +373,7 @@ impl Record {
 }
 
 /// The highest tag any kind defines, plus one: the size of the field table.
-const TAGS: usize = 0x43;
+const TAGS: usize = 0x51;
 
 /// A record's fields, by tag. A tag past [`TAGS`] is unknown and skipped.
 struct Fields<'a> {
@@ -550,6 +552,17 @@ fn facade(f: &Fields<'_>) -> Result<FacadeRecord, DecodeError> {
             {
                 return Err(f.error(DecodeErrorKind::BadValue(tag::CERTIFICATE_DATE)));
             }
+            let certification_levels = f
+                .texts(tag::CERTIFICATION_LEVEL)?
+                .iter()
+                .map(|name| {
+                    CertificationLevel::from_name(name)
+                        .ok_or_else(|| f.error(DecodeErrorKind::BadValue(tag::CERTIFICATION_LEVEL)))
+                })
+                .collect::<Result<Vec<_>, _>>()?;
+            if !certification_levels.is_empty() && certificate != CertificateStatus::Validated {
+                return Err(f.error(DecodeErrorKind::Unexpected(tag::CERTIFICATION_LEVEL)));
+            }
             Some(ModuleRecord {
                 name,
                 version: f.text(tag::MODULE_VERSION)?,
@@ -559,6 +572,7 @@ fn facade(f: &Fields<'_>) -> Result<FacadeRecord, DecodeError> {
                 certificate_date,
                 certificate_url: f.optional_text(tag::CERTIFICATE_URL)?,
                 symbol_prefix: f.optional_text(tag::SYMBOL_PREFIX)?,
+                certification_levels,
             })
         }
         None => {
@@ -570,6 +584,7 @@ fn facade(f: &Fields<'_>) -> Result<FacadeRecord, DecodeError> {
                 tag::CERTIFICATE_DATE,
                 tag::CERTIFICATE_URL,
                 tag::SYMBOL_PREFIX,
+                tag::CERTIFICATION_LEVEL,
             ] {
                 f.absent(module_tag)?;
             }
