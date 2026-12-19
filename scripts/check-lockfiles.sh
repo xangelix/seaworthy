@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # scripts/check-lockfiles.sh — every tracked Cargo.lock matches its
-# manifests. The repository holds three workspaces (the root, fuzz/ and the
-# launcher's e2e fixture, crates/seaworthy-launcher/e2e/); the two nested
-# ones reach the root's crates by path, so a dependency bump in the root
+# manifests. The repository holds four workspaces (the root, fuzz/, the
+# launcher's e2e fixture, crates/seaworthy-launcher/e2e/, and
+# seaworthy-cbom's conformance fixture, crates/seaworthy-cbom/conformance/);
+# the nested ones reach the root's crates by path, so a dependency bump in the root
 # changes what their lockfiles must say. Dependabot watches all three, but
 # a requirement it raises in the root (a major) comes with the root's
 # lockfile alone, and a stale fixture lockfile otherwise fails no earlier

@@ -887,6 +887,7 @@ dependencies = [
  "quick-xml",
  "reqwest",
  "rustls-platform-verifier",
+ "seaworthy-cbom",
  "seaworthy-crypto",
  "seaworthy-levels",
  "seaworthy-service",
@@ -901,6 +902,14 @@ dependencies = [
  "yaml-rust2",
  "zeroize",
  "zstd",
+]
+
+[[package]]
+name = "seaworthy-cbom"
+version = "1.0.0"
+dependencies = [
+ "object",
+ "serde_json",
 ]
 
 [[package]]
@@ -944,12 +953,14 @@ dependencies = [
  "miniz_oxide",
  "object",
  "seaworthy",
+ "seaworthy-cbom",
  "seaworthy-crypto",
  "seaworthy-formats",
  "seaworthy-lab",
  "seaworthy-levels",
  "seaworthy-service",
  "seaworthy-updater",
+ "serde_json",
  "url",
  "zstd",
 ]

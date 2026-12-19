@@ -1,0 +1,14 @@
+[package]
+name = "acme-crypto"
+version = "0.4.1"
+edition.workspace = true
+publish.workspace = true
+license.workspace = true
+
+# The named-header rule's negative case (scripts/cbom-conformance.sh): the
+# header's anonymous form, which no use refers to.
+[features]
+anonymous-header = []
+
+[dependencies]
+seaworthy-cbom = { path = "../.." }

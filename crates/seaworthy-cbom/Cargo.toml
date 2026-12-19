@@ -1,0 +1,59 @@
+[package]
+name = "seaworthy-cbom"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Crypto-use records: a binary states, in relocation-free sections a const fn writes at compile time, which cryptography its facade offers and why each linked use of it exists. The record format (encoder, fail-closed decoder), a reader for ELF, PE, Mach-O and wasm files that runs nothing, and the CycloneDX CBOM mapping."
+readme = "README.md"
+keywords = ["cbom", "cyclonedx", "cryptography", "inventory", "sbom"]
+categories = ["cryptography", "no-std", "parser-implementations", "encoding"]
+# The conformance fixture is the repository's, not the crate's.
+exclude = ["conformance"]
+
+# The default build is `#![no_std]` with no dependencies: the vocabulary,
+# the `const fn` encoder and the record macros, all a cryptography facade
+# needs. Its build graph gains no proc macro and no other crate.
+[features]
+default = []
+# The decoder and the validated view of a binary's records (`decode`),
+# owned values, and `to_vec` on the encoder's types.
+alloc = []
+# Reading the records out of ELF, PE, Mach-O and wasm files (`read`),
+# without loading or running them.
+read = ["alloc", "dep:object"]
+# The CycloneDX 1.7 mapping (`cyclonedx`).
+cyclonedx = ["alloc", "dep:serde_json"]
+
+[dependencies]
+# ELF, PE and Mach-O section tables (`read`): read-side features only, the
+# same set seaworthy-levels reads its records with, so the workspace's graph
+# gains no crate. `unaligned` because a Mach-O segment with no sections
+# (`__LINKEDIT`, `__PAGEZERO`) fails object's alignment check without it.
+# wasm is read by hand: its framing is a three-field loop, and object's
+# wasm support would bring a full wasm parser for it.
+object = { workspace = true, optional = true, features = ["read_core", "elf", "pe", "macho", "unaligned"] }
+# The JSON the mapping builds (`cyclonedx`).
+serde_json = { workspace = true, optional = true }
+
+[dev-dependencies]
+serde_json.workspace = true
+
+[[test]]
+name = "format"
+required-features = ["alloc"]
+
+[[test]]
+name = "read"
+required-features = ["read"]
+
+[[test]]
+name = "cyclonedx"
+required-features = ["cyclonedx"]
+
+[package.metadata.docs.rs]
+all-features = true
+
+[lints]
+workspace = true

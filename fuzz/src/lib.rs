@@ -43,6 +43,7 @@ macro_rules! targets {
 // The target list, one name per line, sorted.
 #[rustfmt::skip]
 targets![
+    cbom_records,
     dist_archive,
     dist_inputs,
     dist_msi_tables,

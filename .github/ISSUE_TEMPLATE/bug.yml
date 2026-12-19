@@ -18,6 +18,7 @@ body:
         - seaworthy-levels
         - seaworthy-launcher
         - seaworthy-crypto
+        - seaworthy-cbom
         - seaworthy-formats
         - seaworthy-service
         - seaworthy-fsguard

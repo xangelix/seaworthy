@@ -9,12 +9,10 @@
 # locked aws-lc-fips-sys must be the module it declares), and by the symbol
 # checks of release binaries.
 #
-# The same file, byte for byte, in three repositories:
-#   seaworthy  crates/seaworthy-crypto/fips-allowlist.txt  (the reference)
-#   carpc      crates/carpc_crypto/fips-allowlist.txt
-#   tg_spade   crates/spade-aws-lc-fips/fips-allowlist.txt
-# Change seaworthy's first. carpc's and tg_spade's lockfile checks compare
-# their copy with the one in the seaworthy commit they build with.
+# This file is the reference. A downstream cryptography crate that links the
+# module itself may keep a copy, byte for byte: change this one first, and
+# have the copy's lockfile check compare it with the one in the seaworthy
+# commit it builds with.
 #
 # A release joins only once it has been built and checked: a FIPS build with
 # it reports the module version and branch below in FIPS mode, its symbol

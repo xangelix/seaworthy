@@ -180,6 +180,12 @@ pub struct Defaults {
     /// anyone can read.
     #[serde(default)]
     pub publish_sboms: bool,
+    /// The workspace's declarations of the cryptography its binaries'
+    /// dependencies do outside the cryptography facade (relative to
+    /// `seaworthy.toml`; [`crate::crypto_declarations`]): each entry whose
+    /// crate a binary links becomes a lower-confidence asset of its SBOM.
+    #[serde(default)]
+    pub crypto_declarations: Option<PathBuf>,
 }
 
 /// An `aws-lc-fips-sys` release `defaults.fips-module` may name, and the
@@ -2272,6 +2278,9 @@ impl Config {
                 }
             }
         }
+        // The crypto declarations are read and checked at load, so `check`
+        // catches a bad entry before a release.
+        crate::crypto_declarations::load(&config)?;
         // The CI test keys are checked at load too, and against the real
         // ones (a copy would let a test signature verify as a release's).
         if config.defaults.ci_test_keys.is_some() {

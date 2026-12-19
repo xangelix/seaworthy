@@ -3,6 +3,25 @@
 All notable changes to seaworthy are recorded here. Versions follow [semver](https://semver.org): public interfaces
 and on-disk formats change only in a new major version.
 
+## Unreleased
+
+- **`seaworthy-cbom`**, a new crate: crypto-use records. A cryptography facade's macros write, at
+  compile time and into sections of their own, what each use of the facade is for, what it
+  protects, the key it runs under and why it must exist, beside the facade's header (its backend,
+  module, algorithms and operations). The crate holds the format (`seaworthy-cbom:1`: magic
+  `CBOM`, format major 1), its `const fn` encoder and record macros (`#![no_std]`, no
+  dependencies), a fail-closed decoder, a reader for ELF, PE, Mach-O and wasm files that runs
+  nothing, and the CycloneDX 1.7 mapping. `scripts/cbom-conformance.sh` proves the records through
+  each linker; CI runs it on Linux, Windows and macOS.
+- **SBOMs are CycloneDX 1.7** (were 1.6) and carry each binary's cryptography: `package` reads the
+  records from every binary of an artifact into its `<artifact>.cdx.json` (uses, keys, algorithms,
+  protocols, the module, and each binary's `seaworthy:crypto-scope`), and refuses malformed records
+  and any use of the `test` purpose. Every binary's file component gains `seaworthy:crypto-scope`
+  (`none` without records). `[defaults] crypto-declarations` names a reviewed file of third-party
+  crates' cryptography (`seaworthy-crypto-declarations:1`), written as lower-confidence assets.
+  Binaries of one artifact that describe a use differently (a FIPS core beside a standard build's
+  helper) each get their own asset (`use:<path>@<install path>`), not a refusal.
+
 ## 1.0.0 (2026-12-11)
 
 The first published release: `seaworthy`, `seaworthy-crypto`, `seaworthy-formats`, `seaworthy-fsguard`,

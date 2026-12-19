@@ -35,6 +35,10 @@ arbitrary = { version = "1", features = ["derive"] }
 # The fuzzed crates. `fuzzing` enables a crate's doc-hidden `__fuzz` seam
 # over crate-private parsers (no extra dependencies).
 seaworthy-levels = { path = "../crates/seaworthy-levels" }
+# The crypto-use record decoder, the binary section readers and the
+# CycloneDX mapping (cbom_records; public API, so no seam).
+seaworthy-cbom = { path = "../crates/seaworthy-cbom", features = ["read", "cyclonedx"] }
+serde_json = "1"
 # The ML-DSA-87 public-key intake test (mldsa_public_key; public API).
 seaworthy-crypto = { path = "../crates/seaworthy-crypto" }
 seaworthy-formats = { path = "../crates/seaworthy-formats" }
@@ -58,6 +62,13 @@ zstd = { version = "0.14", default-features = false }
 miniz_oxide = "0.9"
 # dist_pe's check that a stamped image still parses (read side only).
 object = { version = "0.41", default-features = false, features = ["read_core", "pe", "std"] }
+
+[[bin]]
+name = "cbom_records"
+path = "fuzz_targets/cbom_records.rs"
+test = false
+doc = false
+bench = false
 
 [[bin]]
 name = "dist_archive"

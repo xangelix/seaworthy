@@ -1,6 +1,7 @@
 # Continuous integration: formatting, clippy and tests on Linux, Windows and
 # macOS, the MSRV, docs, cargo-deny, the FIPS build, the fuzz-corpus replay,
-# the repository's check scripts, and a lint of the workflows themselves.
+# the crypto-use records through each OS's linker, the repository's check
+# scripts, and a lint of the workflows themselves.
 #
 # The jobs run over whatever crates/ holds. Cargo refuses a workspace with no
 # members, so the jobs that need one wait for `plan` (scripts/ci/plan.sh) and
@@ -576,6 +577,47 @@ jobs:
         if: failure()
         uses: ./.github/actions/annotate-failure
 
+  # seaworthy-cbom's records through each OS's own linker (and wasm-ld):
+  # every use linked code refers to is read back from the built program, no
+  # use of a crate it never names is, and each target's scope is the one
+  # the crate's README states (scripts/cbom-conformance.sh).
+  cbom-conformance:
+    defaults:
+      run:
+        shell: bash
+    name: CBOM conformance (${{ matrix.os }})
+    needs: plan
+    if: needs.plan.outputs.crates == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-2025, macos-15]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    env:
+      SEAWORTHY_CBOM_CONFORMANCE_REQUIRED: "1"
+    steps:
+      - uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+        if: runner.os == 'Linux'
+        with:
+          egress-policy: audit
+          disable-sudo-and-containers: true
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-rust
+        with:
+          targets: wasm32-unknown-unknown
+      - name: scripts/cbom-conformance.sh
+        run: scripts/cbom-conformance.sh 2>&1 | tee -a "$RUNNER_TEMP/step-output.log"
+      # The failure's output as annotations, readable without signing in
+      # (.github/actions/annotate-failure).
+      - name: Publish the failure's log tail
+        if: failure()
+        uses: ./.github/actions/annotate-failure
+
   checks:
     defaults:
       run:
@@ -648,7 +690,7 @@ jobs:
   result:
     name: CI result
     if: always()
-    needs: [plan, fmt, clippy, test, ci-test-keys, containers, packaging, msrv, docs, deny, fips, fuzz-replay, checks, lint]
+    needs: [plan, fmt, clippy, test, ci-test-keys, containers, packaging, msrv, docs, deny, fips, fuzz-replay, cbom-conformance, checks, lint]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions: {}
@@ -660,7 +702,7 @@ jobs:
           NEEDS: ${{ toJSON(needs) }}
         run: |
           jq -r 'to_entries[] | "\(.key): \(.value.result)"' <<<"$NEEDS"
-          jq -e '["clippy", "test", "ci-test-keys", "containers", "packaging", "msrv", "docs", "fips"] as $gated
+          jq -e '["clippy", "test", "ci-test-keys", "containers", "packaging", "msrv", "docs", "fips", "cbom-conformance"] as $gated
             | to_entries
             | all(.value.result == "success"
                   or (.value.result == "skipped" and (.key | IN($gated[]))))' <<<"$NEEDS" >/dev/null \

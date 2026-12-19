@@ -88,6 +88,7 @@ pub mod build_plan;
 pub mod ci_order;
 pub mod codesign;
 pub mod config;
+pub mod crypto_declarations;
 mod error;
 pub mod inputs;
 pub mod layout;

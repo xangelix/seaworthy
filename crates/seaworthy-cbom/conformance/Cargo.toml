@@ -1,0 +1,35 @@
+# seaworthy-cbom's conformance fixture (scripts/cbom-conformance.sh): a
+# facade built on the crate's macros, a dependency with uses its program
+# links, takes on a branch it never runs, and never links, a crate the
+# program lists and never names, the program, and a checker that reads the
+# built program's records back and compares them with what its code links.
+# Its own workspace and lockfile, excluded from the repository's workspace
+# and from the published crate: the script builds it once per target and
+# profile, each in its own target directory.
+[workspace]
+members = ["facade", "dep", "unused", "app", "check"]
+resolver = "3"
+
+[workspace.package]
+edition = "2024"
+publish = false
+license = "MIT OR Apache-2.0"
+
+[profile.release]
+# The defaults (no LTO, 16 codegen units); the LTO profiles below.
+
+[profile.thin]
+inherits = "release"
+lto = "thin"
+
+[profile.fat]
+inherits = "release"
+lto = "fat"
+codegen-units = 1
+
+[profile.stripped]
+inherits = "release"
+lto = "fat"
+codegen-units = 1
+strip = "symbols"
+panic = "abort"
