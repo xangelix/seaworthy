@@ -50,6 +50,14 @@ reached = false
 reason = "no binary of this product links it"
 "#;
 
+/// The declarations file's path as a TOML string: written by the TOML
+/// library, so a Windows path's backslashes (`C:\Users\RUNNER~1\…`, where
+/// `\U` and `\u` would start an escape) and any other character arrive as
+/// they are.
+fn toml_path(path: &Path) -> String {
+    toml::Value::String(path.display().to_string()).to_string()
+}
+
 fn config(declarations: &Path) -> Config {
     Config::parse(&format!(
         r#"
@@ -60,7 +68,7 @@ channel = "stable"
 release-signatures = ["ml-dsa-87"]
 maintainer = "Acme <pkg@acme.test>"
 license = "MIT"
-crypto-declarations = "{}"
+crypto-declarations = {}
 
 [product.tool]
 display-name = "Acme Super Tool"
@@ -76,7 +84,7 @@ name = "AcmeToolService"
 account = "local-system"
 state-directory = "acme/tool"
 "#,
-        declarations.display()
+        toml_path(declarations)
     ))
     .expect("valid config")
 }
@@ -642,4 +650,30 @@ fn a_fips_core_beside_a_standard_helper_is_described_per_binary() {
     assert!(property(backend, "seaworthy:crypto-module").is_empty());
     let dir = Path::new(env!("CARGO_TARGET_TMPDIR"));
     std::fs::write(dir.join("seaworthy-package-two-builds.cdx.json"), bytes).unwrap();
+}
+
+/// The configuration the tests build takes any path as it is: a Windows
+/// path, its short name (`RUNNER~1`) and its backslashes, a space, quotes.
+/// Pasted into a TOML basic string by hand, the first fails to parse
+/// (`\U` and `\u` start unicode escapes), as it did on GitHub's Windows
+/// runner.
+#[test]
+fn a_windows_path_reaches_the_configuration_as_it_is() {
+    for path in [
+        r"C:\Users\RUNNER~1\AppData\Local\Temp\.tmpBhtmrF\crypto-declarations.toml",
+        r#"D:\a\seaworthy\seaworthy\x y\it's "quoted".toml"#,
+        "/tmp/plain/crypto-declarations.toml",
+    ] {
+        let config = config(Path::new(path));
+        assert_eq!(
+            config.defaults.crypto_declarations.as_deref(),
+            Some(Path::new(path)),
+            "{path}"
+        );
+    }
+    let by_hand = format!(
+        "[defaults]\nvendor = \"Acme\"\ncrypto-declarations = \"{}\"\n",
+        r"C:\Users\RUNNER~1\x.toml"
+    );
+    assert!(toml::from_str::<toml::Table>(&by_hand).is_err());
 }

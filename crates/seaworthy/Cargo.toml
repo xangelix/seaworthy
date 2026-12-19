@@ -116,6 +116,9 @@ signal-hook.workspace = true
 base64.workspace = true
 # The records the CBOM tests' binaries carry.
 seaworthy-cbom = { workspace = true, features = ["alloc"] }
+# The CBOM tests write paths into seaworthy.toml text with the TOML
+# library's own string encoding (a Windows path's backslashes).
+toml = { workspace = true, features = ["display"] }
 bytes.workspace = true
 futures-util = { workspace = true, features = ["std"] }
 hex.workspace = true

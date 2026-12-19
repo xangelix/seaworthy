@@ -42,7 +42,8 @@
 # missing, is skipped with a note. RUSTUP_TOOLCHAIN chooses another
 # installed toolchain (one with more targets).
 #
-# Requirements: bash, rustup and cargo, git. Optional: binutils' strip and
+# Requirements: bash 3.2 or newer (macOS's /bin/bash: no bash 4 features),
+# rustup and cargo, git. Optional: binutils' strip and
 # GNU ld (Linux), cargo-xwin with a populated cache, x86_64-w64-mingw32-gcc.
 # Builds go to ${CARGO_TARGET_DIR:-target}/cbom-conformance.
 set -euo pipefail
@@ -78,14 +79,14 @@ cargo build --quiet --locked --manifest-path "$fixture/Cargo.toml" -p cbom-check
 check="$root/check/debug/cbom-check"
 
 # build <label> <target> <profile> <cargo…>: builds the program, prints its
-# path. `features=<list>` before it adds cargo features.
+# path. `features=<list>` before it adds cargo features. (No arrays: macOS's
+# bash 3.2 calls an empty "${a[@]}" unbound under `set -u`.)
 build() {
     local label=$1 target=$2 profile=$3
     shift 3
-    local extra=()
-    if [ -n "${features:-}" ]; then extra=(--features "$features"); fi
     "$@" build --quiet --locked --manifest-path "$fixture/Cargo.toml" -p acme-app \
-        --target "$target" --profile "$profile" --target-dir "$root/$label" "${extra[@]}" >&2
+        --target "$target" --profile "$profile" --target-dir "$root/$label" \
+        ${features:+--features "$features"} >&2
     local dir=$profile
     [ "$profile" = dev ] && dir=debug
     local out="$root/$label/$target/$dir/acme-app"
