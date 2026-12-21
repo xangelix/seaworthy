@@ -52,7 +52,7 @@ jobs:
       fips: ${{ steps.plan.outputs.fips }}
       msrv: ${{ steps.plan.outputs.msrv }}
     steps:
-      - uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+      - uses: step-security/harden-runner@2729a7c62761011636927c1fdd6ae297c79cf96c # v2.24.1
         with:
           egress-policy: audit
           disable-sudo-and-containers: true
@@ -79,7 +79,7 @@ jobs:
     permissions:
       contents: read
     steps:
-      - uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+      - uses: step-security/harden-runner@2729a7c62761011636927c1fdd6ae297c79cf96c # v2.24.1
         with:
           egress-policy: audit
           disable-sudo-and-containers: true
@@ -119,7 +119,7 @@ jobs:
       # Every feature except the FIPS ones (the `fips` job covers those).
       FEATURES: ${{ needs.plan.outputs.features }}
     steps:
-      - uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+      - uses: step-security/harden-runner@2729a7c62761011636927c1fdd6ae297c79cf96c # v2.24.1
         if: runner.os == 'Linux'
         with:
           egress-policy: audit
@@ -164,7 +164,7 @@ jobs:
       # disabled (Linux) or absent, so they skip instead of failing.
       SEAWORTHY_TEST_CONTAINERS_REQUIRED: "0"
     steps:
-      - uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+      - uses: step-security/harden-runner@2729a7c62761011636927c1fdd6ae297c79cf96c # v2.24.1
         if: runner.os == 'Linux'
         with:
           egress-policy: audit
@@ -208,7 +208,7 @@ jobs:
     permissions:
       contents: read
     steps:
-      - uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+      - uses: step-security/harden-runner@2729a7c62761011636927c1fdd6ae297c79cf96c # v2.24.1
         with:
           egress-policy: audit
           disable-sudo-and-containers: true
@@ -245,7 +245,7 @@ jobs:
     steps:
       # Containers stay enabled in this job (the suites start public,
       # digest-pinned images; never privileged); sudo is not needed.
-      - uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+      - uses: step-security/harden-runner@2729a7c62761011636927c1fdd6ae297c79cf96c # v2.24.1
         with:
           egress-policy: audit
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -296,7 +296,7 @@ jobs:
     # so the image runs as an unprivileged container on the monitored VM,
     # and the tests run in it as the runner's own uid.
     steps:
-      - uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+      - uses: step-security/harden-runner@2729a7c62761011636927c1fdd6ae297c79cf96c # v2.24.1
         with:
           egress-policy: audit
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -384,7 +384,7 @@ jobs:
     env:
       FEATURES: ${{ needs.plan.outputs.features }}
     steps:
-      - uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+      - uses: step-security/harden-runner@2729a7c62761011636927c1fdd6ae297c79cf96c # v2.24.1
         with:
           egress-policy: audit
           disable-sudo-and-containers: true
@@ -425,7 +425,7 @@ jobs:
       FEATURES: ${{ needs.plan.outputs.features }}
       RUSTDOCFLAGS: -D warnings
     steps:
-      - uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+      - uses: step-security/harden-runner@2729a7c62761011636927c1fdd6ae297c79cf96c # v2.24.1
         with:
           egress-policy: audit
           disable-sudo-and-containers: true
@@ -457,7 +457,7 @@ jobs:
     permissions:
       contents: read
     steps:
-      - uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+      - uses: step-security/harden-runner@2729a7c62761011636927c1fdd6ae297c79cf96c # v2.24.1
         with:
           egress-policy: audit
           disable-sudo-and-containers: true
@@ -504,7 +504,7 @@ jobs:
       CC: clang
       CXX: clang++
     steps:
-      - uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+      - uses: step-security/harden-runner@2729a7c62761011636927c1fdd6ae297c79cf96c # v2.24.1
         with:
           egress-policy: audit
           disable-sudo-and-containers: true
@@ -552,7 +552,7 @@ jobs:
     permissions:
       contents: read
     steps:
-      - uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+      - uses: step-security/harden-runner@2729a7c62761011636927c1fdd6ae297c79cf96c # v2.24.1
         with:
           egress-policy: audit
           disable-sudo-and-containers: true
@@ -599,7 +599,7 @@ jobs:
     env:
       SEAWORTHY_CBOM_CONFORMANCE_REQUIRED: "1"
     steps:
-      - uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+      - uses: step-security/harden-runner@2729a7c62761011636927c1fdd6ae297c79cf96c # v2.24.1
         if: runner.os == 'Linux'
         with:
           egress-policy: audit
@@ -628,7 +628,7 @@ jobs:
     permissions:
       contents: read
     steps:
-      - uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+      - uses: step-security/harden-runner@2729a7c62761011636927c1fdd6ae297c79cf96c # v2.24.1
         with:
           egress-policy: audit
           disable-sudo-and-containers: true
@@ -662,7 +662,7 @@ jobs:
     permissions:
       contents: read
     steps:
-      - uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+      - uses: step-security/harden-runner@2729a7c62761011636927c1fdd6ae297c79cf96c # v2.24.1
         with:
           egress-policy: audit
           disable-sudo-and-containers: true
