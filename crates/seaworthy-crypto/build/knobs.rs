@@ -7,7 +7,8 @@
 //! module boundary: `AWS_LC_FIPS_SYS_*` knobs (`SMALL`, `NO_ASM`,
 //! `SANITIZER`, `C_STD`, a pre-installed library via `SYSTEM_DIR` …), the
 //! C flags cc-rs/cmake-rs pass to the C build (`CFLAGS`, `TARGET_CFLAGS`,
-//! `CFLAGS_<target>`, `CRATE_CC_NO_DEFAULTS`, a CMake toolchain file), and
+//! `CFLAGS_<target>`, the same forms of `CPPFLAGS`, which cc-rs reads since
+//! 1.12, `CRATE_CC_NO_DEFAULTS`, a CMake toolchain file), and
 //! the Rust codegen flags cc-rs 1.x INHERITS into every C build it drives
 //! (`-C target-feature`, `-C code-model`, `-C relocation-model`, PGO, …).
 //! The Security Policy's build procedure (§11.1) admits "no additions,
@@ -45,8 +46,8 @@ const TOOL_SUFFIXES: [&str; 8] = [
 ];
 
 /// Every `AWS_LC_FIPS_SYS_<suffix>` the allowlisted aws-lc-fips-sys
-/// releases read (0.14.2, 0.14.3 and 0.14.4 read the same set: their
-/// builder's `optional_env*` / `env_crate_var_to_bool` calls) — the rerun
+/// releases read (0.14.6: its builder's `optional_env*`,
+/// `crate_tool_override` and `env_crate_var_to_bool` calls) — the rerun
 /// triggers. Unknown suffixes are refused too (fail closed). A release
 /// joins `fips-allowlist.txt` only once its set is reviewed here.
 const KNOWN_SUFFIXES: [&str; 35] = [
@@ -89,11 +90,14 @@ const KNOWN_SUFFIXES: [&str; 35] = [
 
 /// Unprefixed variables that change the C build (cc-rs / cmake-rs / the
 /// sys crate's fallbacks); a `_<target>` form is checked too.
-const GENERIC_FLAG_VARS: [&str; 9] = [
+const GENERIC_FLAG_VARS: [&str; 12] = [
     "CFLAGS",
+    "CPPFLAGS",
     "CXXFLAGS",
     "HOST_CFLAGS",
     "TARGET_CFLAGS",
+    "HOST_CPPFLAGS",
+    "TARGET_CPPFLAGS",
     "HOST_CXXFLAGS",
     "TARGET_CXXFLAGS",
     "ASMFLAGS",
@@ -315,7 +319,7 @@ pub(crate) fn evaluate(vars: &[(String, String)], target: &str, fips: bool) -> V
             None => found.push(Finding {
                 key: name.clone(),
                 detail: format!(
-                    "{name} is not a knob this guard knows (aws-lc-fips-sys 0.14.2 to 0.14.4) — \
+                    "{name} is not a knob this guard knows (aws-lc-fips-sys 0.14.6) — \
                      refused until reviewed"
                 ),
             }),
