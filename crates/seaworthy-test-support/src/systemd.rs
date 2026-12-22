@@ -442,7 +442,7 @@ async fn provisioned(docker: &bollard::Docker, distro: Distro) -> String {
 /// in first, waits for the boot to finish and checks the containment (the
 /// module docs). CALL `docker_or_skip` first.
 pub async fn start(distro: Distro, files: &[(String, Vec<u8>)]) -> SystemdHost {
-    let docker = crate::docker::connect();
+    let docker = crate::docker::connect().await;
     require_cgroup_v2(&docker).await;
     let id = provisioned(&docker, distro).await;
     let (name, digest) = id

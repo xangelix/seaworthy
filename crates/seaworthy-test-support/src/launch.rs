@@ -199,7 +199,7 @@ pub(crate) async fn sweep_once() {
 /// Best-effort: a sweep failure is logged, never a test failure. Returns
 /// the removed container names.
 pub(crate) async fn sweep() -> Vec<String> {
-    let docker = crate::docker::connect();
+    let docker = crate::docker::connect().await;
     let me = Owner::me();
     let mut removed = Vec::new();
     let options = bollard::query_parameters::ListContainersOptions {
@@ -334,7 +334,7 @@ async fn try_start_with(
         };
         // The daemon created the container before the start failed: remove
         // it so a failed start never leaves `Created` litter.
-        let docker = crate::docker::connect();
+        let docker = crate::docker::connect().await;
         let _ = remove_force(&docker, &container_name).await;
 
         if let PublishIp::Pinned(ip) = &publish

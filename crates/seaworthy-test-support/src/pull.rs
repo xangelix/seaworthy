@@ -288,7 +288,7 @@ struct Daemon;
 
 impl ImageStore for Daemon {
     async fn is_present(&self, reference: &str) -> Result<bool, String> {
-        let docker = crate::docker::try_connect()?;
+        let docker = crate::docker::try_connect().await?;
         match docker
             .inspect_image(
                 reference,
