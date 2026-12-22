@@ -1,10 +1,10 @@
 //! ECDSA over NIST P-256 with SHA-256 (ASN.1/DER signatures) via AWS-LC.
 //!
 //! This is the **FIPS-approved-today** release-signing option: ECDSA P-256
-//! with SHA-256 is approved by the linked AWS-LC FIPS 4.2.0 module (CMVP: in
+//! with SHA-256 is approved by the linked AWS-LC FIPS 4.3.0 module (CMVP: in
 //! process) AND listed on the validated AWS-LC 3 certificate (#5314/#5298),
 //! as is Ed25519 ([`crate::ed25519`], EdDSA), unlike ML-DSA
-//! ([`crate::mldsa`], approved by 4.2.0, not on the AWS-LC 3 certificate).
+//! ([`crate::mldsa`], approved by 4.3.0, not on the AWS-LC 3 certificate).
 //! It is not post-quantum.
 //!
 //! **Malleability.** ECDSA signatures are malleable: for every valid

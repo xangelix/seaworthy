@@ -140,7 +140,7 @@ pub struct Defaults {
     #[serde(default)]
     pub fips: bool,
     /// The `aws-lc-fips-sys` release the FIPS products' cores are built
-    /// with (`"0.14.2"`): one of [`FIPS_MODULES`], each known to build a
+    /// with (`"0.14.6"`): one of [`FIPS_MODULES`], each known to build a
     /// validated, or in-process, AWS-LC FIPS module. It names the module's
     /// symbol prefix and libraries the FIPS checks require
     /// ([`Config::fips_symbol_prefix`]). Default: the newest release on
@@ -197,7 +197,7 @@ pub use seaworthy_crypto::module::FipsModule;
 /// `seaworthy-crypto`'s FIPS allowlist (`fips-allowlist.txt`, the one
 /// source of truth, which the crypto crate also enforces at build time and
 /// at startup). Each builds an AWS-LC FIPS module that is validated or in
-/// the CMVP's process (AWS-LC FIPS 4.2.0: in process, its validated
+/// the CMVP's process (AWS-LC FIPS 4.3.0: in process, its validated
 /// predecessor AWS-LC 3, certificate #5314), and was built and checked with
 /// seaworthy's FIPS checks. Another release joins only when its module
 /// release and symbol prefix are confirmed the same way: add it to the
@@ -2624,7 +2624,7 @@ impl Config {
             .unwrap_or_else(default_fips_module)
     }
 
-    /// The module's symbol prefix (`aws_lc_fips_0_14_4_`), which the FIPS
+    /// The module's symbol prefix (`aws_lc_fips_0_14_6_`), which the FIPS
     /// checks require of every FIPS core and its module's libraries.
     #[must_use]
     pub fn fips_symbol_prefix(&self) -> String {

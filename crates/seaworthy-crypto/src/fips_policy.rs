@@ -44,8 +44,8 @@
 //!   appears in neither non-approved table. ECDSA P-256 and SHA-2 are
 //!   approved there too. **ML-DSA is NOT on #5314/#5298.**
 //!   <https://csrc.nist.gov/projects/cryptographic-module-validation-program/certificate/5314>
-//! - **AWS-LC FIPS 4.2.0**, the module this crate LINKS under `fips`
-//!   (an allowlisted `aws-lc-fips-sys` release, 0.14.2 to 0.14.4;
+//! - **AWS-LC FIPS 4.3.0**, the module this crate LINKS under `fips`
+//!   (the allowlisted `aws-lc-fips-sys` release, 0.14.6;
 //!   [`crate::module`] asserts the version): "AWS-LC 4 Cryptographic Module" is on the CMVP *Modules In
 //!   Process* list (Comment Resolution since 2026-09-29), no certificate
 //!   yet. Its service indicator
@@ -54,9 +54,9 @@
 //!   tests assert `Approved` for Ed25519.
 //!
 //! So Ed25519 IS an approved service, and every service the build runs,
-//! ML-DSA-87 included, runs in the 4.2.0 module, whose certificate is in
+//! ML-DSA-87 included, runs in the 4.3.0 module, whose certificate is in
 //! process. The default posture admits what that module's indicator
-//! approves (the design assumes AWS-LC FIPS 4.2.0 will be validated;
+//! approves (the design assumes AWS-LC FIPS 4.3.0 will be validated;
 //! FedRAMP rev 5 SC-13 permits in-process modules with a POA&M); a
 //! deployment whose contract demands "certified today" installs
 //! [`AlgorithmPolicy::CERTIFIED_ONLY`], which refuses ML-DSA-87 at every
@@ -75,7 +75,7 @@ pub enum Service {
     Ed25519,
     /// ECDSA P-256 with SHA-256 (FIPS 186-5).
     EcdsaP256,
-    /// ML-DSA-87 (FIPS 204): approved by the linked 4.2.0 module's
+    /// ML-DSA-87 (FIPS 204): approved by the linked 4.3.0 module's
     /// indicator; not on a validated certificate yet (see the module docs).
     MlDsa87,
     /// HMAC under a key below 112 bits: neither approved nor listed (the
@@ -92,7 +92,7 @@ pub enum Module {
     /// AWS-LC 3 Cryptographic Module: VALIDATED, certificates #5314
     /// (static) / #5298 (dynamic). Not the module this crate links.
     AwsLc3,
-    /// AWS-LC FIPS 4.2.0: the LINKED module (CMVP: in process, Comment
+    /// AWS-LC FIPS 4.3.0: the LINKED module (CMVP: in process, Comment
     /// Resolution).
     AwsLcFips4,
 }
@@ -103,7 +103,7 @@ impl Module {
     pub const fn name(self) -> &'static str {
         match self {
             Self::AwsLc3 => "AWS-LC 3 Cryptographic Module",
-            Self::AwsLcFips4 => "AWS-LC FIPS 4.2.0",
+            Self::AwsLcFips4 => "AWS-LC FIPS 4.3.0",
         }
     }
 
@@ -138,7 +138,7 @@ impl Service {
         }
     }
 
-    /// Whether the LINKED module (AWS-LC FIPS 4.2.0) offers this as an
+    /// Whether the LINKED module (AWS-LC FIPS 4.3.0) offers this as an
     /// APPROVED service per its service indicator: the
     /// [`Posture::ApprovedInLinkedModule`] reading. Says nothing about
     /// certification ([`Self::certified`]).
@@ -200,12 +200,12 @@ impl Service {
 #[non_exhaustive]
 pub enum Posture {
     /// Admit what the LINKED module's service indicator marks approved
-    /// (AWS-LC FIPS 4.2.0, CMVP in process): the default.
+    /// (AWS-LC FIPS 4.3.0, CMVP in process): the default.
     ApprovedInLinkedModule,
     /// Admit only what a module with a VALIDATED certificate lists today
     /// (AWS-LC 3, #5314/#5298): refuses ML-DSA-87. For a contract that
     /// demands "certified today"; the services still run in the linked
-    /// 4.2.0 module (pinning the 3.x module is a separate build decision).
+    /// 4.3.0 module (pinning the 3.x module is a separate build decision).
     CertifiedOnly,
 }
 
@@ -456,7 +456,7 @@ mod tests {
     }
 
     /// "Certified" is its own fact. #5314/#5298 list EdDSA and ECDSA, NOT
-    /// ML-DSA; the linked 4.2.0 module holds no certificate yet.
+    /// ML-DSA; the linked 4.3.0 module holds no certificate yet.
     #[test]
     fn certified_table_matches_the_validated_certificates() {
         assert!(Module::AwsLc3.validated());
@@ -470,7 +470,7 @@ mod tests {
         );
         assert!(
             Service::MlDsa87.approved(),
-            "…but the 4.2.0 indicator approves it"
+            "…but the 4.3.0 indicator approves it"
         );
         // Every certified service is also approved by the linked module.
         for service in ALL_SERVICES {
@@ -479,7 +479,7 @@ mod tests {
             }
         }
         assert!(!Module::AwsLcFips4.cmvp_status().is_empty());
-        assert_eq!(Module::AwsLcFips4.name(), "AWS-LC FIPS 4.2.0");
+        assert_eq!(Module::AwsLcFips4.name(), "AWS-LC FIPS 4.3.0");
     }
 
     /// The default policy admits everything the feature half admits: the

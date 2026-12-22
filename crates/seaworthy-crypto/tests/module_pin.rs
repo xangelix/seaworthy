@@ -76,8 +76,8 @@ fn the_manifest_declares_ranges_that_admit_the_allowlist() {
     let workspace = workspace_file("../../Cargo.toml");
     let manifest = workspace_file("Cargo.toml");
     for (name, range) in [
-        ("aws-lc-rs", "\">=1.18.2, <2\""),
-        ("aws-lc-fips-sys", "\">=0.14.2, <0.15\""),
+        ("aws-lc-rs", "\">=1.20.0, <2\""),
+        ("aws-lc-fips-sys", "\">=0.14.6, <0.15\""),
     ] {
         let declarations: Vec<&str> = workspace
             .lines()
@@ -111,17 +111,17 @@ fn the_manifest_declares_ranges_that_admit_the_allowlist() {
         }
     }
     // The ranges admit every allowlisted release, and nothing of another
-    // series: aws-lc-fips-sys 0.14.x (>= 0.14.2), aws-lc-rs 1.x (>= 1.18.2).
+    // series: aws-lc-fips-sys 0.14.x (>= 0.14.6), aws-lc-rs 1.x (>= 1.20.0).
     for m in module::FIPS_MODULES {
         let (major, minor, patch) = triple(m.sys);
         assert!(
-            (major, minor) == (0, 14) && patch >= 2,
+            (major, minor) == (0, 14) && patch >= 6,
             "{} in range",
             m.sys
         );
     }
     for r in module::AWS_LC_RS_RELEASES {
-        assert!(triple(r.version) >= (1, 18, 2) && triple(r.version) < (2, 0, 0));
+        assert!(triple(r.version) >= (1, 20, 0) && triple(r.version) < (2, 0, 0));
         assert_eq!(
             r.binds, "0.14",
             "aws-lc-rs {} binds the range's series",
@@ -144,7 +144,7 @@ fn triple(release: &str) -> (u64, u64, u64) {
 }
 
 /// The allowlist the build script generated is the file's: every entry, in
-/// order, and nothing else. The modules are all AWS-LC FIPS 4.2.0 on branch
+/// order, and nothing else. The modules are all AWS-LC FIPS 4.3.0 on branch
 /// 4, which [`module::CMVP_STATUS`] describes: a module of another version
 /// joins only with its own CMVP wording.
 #[test]
@@ -187,10 +187,7 @@ fn the_generated_allowlist_is_the_file() {
             format!("aws_lc_fips_{}_", m.sys.replace('.', "_"))
         );
     }
-    assert_eq!(
-        module::describe_allowlist(),
-        "0.14.2 (AWS-LC FIPS 4.2.0), 0.14.3 (AWS-LC FIPS 4.2.0), 0.14.4 (AWS-LC FIPS 4.2.0)"
-    );
+    assert_eq!(module::describe_allowlist(), "0.14.6 (AWS-LC FIPS 4.3.0)");
 }
 
 /// The releases this build links, as its build script read them from the
@@ -230,7 +227,7 @@ fn module_with(
         fips_branch: branch,
         cpu_jitter_entropy: true,
         fips_sys: sys.map(str::to_string),
-        aws_lc_rs: "1.19.0".to_string(),
+        aws_lc_rs: "1.20.0".to_string(),
     }
 }
 
@@ -249,35 +246,35 @@ fn only_allowlisted_modules_pass_the_fips_expectation() {
     }
     for (bad, why) in [
         (
-            module_with("4.2.0", true, Some(4), Some("0.14.5")),
+            module_with("4.3.0", true, Some(4), Some("0.14.5")),
             "an unlisted release",
         ),
         (
-            module_with("4.2.0", true, Some(4), Some("0.14.1")),
-            "an older, unlisted release",
+            module_with("4.2.0", true, Some(4), Some("0.14.4")),
+            "the module the list held before",
         ),
         (
             module_with("5.0.0", true, Some(5), Some("0.15.0")),
             "AWS-LC 5",
         ),
         (
-            module_with("4.3.0", true, Some(4), Some("0.14.4")),
+            module_with("4.2.0", true, Some(4), Some("0.14.6")),
             "another module version",
         ),
         (
-            module_with("4.2.0", false, Some(4), Some("0.14.4")),
+            module_with("4.3.0", false, Some(4), Some("0.14.6")),
             "FIPS mode off",
         ),
         (
-            module_with("4.2.0", true, None, Some("0.14.4")),
+            module_with("4.3.0", true, None, Some("0.14.6")),
             "not a FIPS branch",
         ),
         (
-            module_with("4.2.0", true, Some(3), Some("0.14.4")),
+            module_with("4.3.0", true, Some(3), Some("0.14.6")),
             "another branch",
         ),
         (
-            module_with("4.2.0", true, Some(4), None),
+            module_with("4.3.0", true, Some(4), None),
             "no release recorded",
         ),
     ] {
@@ -294,17 +291,17 @@ fn only_allowlisted_modules_pass_the_fips_expectation() {
 /// The identity line names the crates that built the module.
 #[test]
 fn the_identity_names_the_releases() {
-    let m = module_with("4.2.0", true, Some(4), Some("0.14.3"));
-    assert_eq!(m.describe(), "AWS-LC FIPS 4.2.0");
+    let m = module_with("4.3.0", true, Some(4), Some("0.14.6"));
+    assert_eq!(m.describe(), "AWS-LC FIPS 4.3.0");
     assert_eq!(
         m.identity(),
-        "AWS-LC FIPS 4.2.0 (aws-lc-fips-sys 0.14.3, aws-lc-rs 1.19.0)"
+        "AWS-LC FIPS 4.3.0 (aws-lc-fips-sys 0.14.6, aws-lc-rs 1.20.0)"
     );
     let mut plain = module_with("5.12.0", false, None, None);
     plain.fips_build = false;
     assert_eq!(
         plain.identity(),
-        "AWS-LC 5.12.0 (non-FIPS) (aws-lc-rs 1.19.0)"
+        "AWS-LC 5.12.0 (non-FIPS) (aws-lc-rs 1.20.0)"
     );
 }
 

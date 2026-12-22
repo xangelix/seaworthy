@@ -74,11 +74,11 @@ fn the_linked_module_is_an_allowlisted_aws_lc_fips_module() {
     let ensured =
         seaworthy_crypto::module::ensure_expected_module().expect("an allowlisted module");
     assert_eq!(ensured, linked);
-    assert_eq!(linked.describe(), "AWS-LC FIPS 4.2.0");
+    assert_eq!(linked.describe(), "AWS-LC FIPS 4.3.0");
     assert_eq!(
         linked.identity(),
         format!(
-            "AWS-LC FIPS 4.2.0 (aws-lc-fips-sys {sys}, aws-lc-rs {})",
+            "AWS-LC FIPS 4.3.0 (aws-lc-fips-sys {sys}, aws-lc-rs {})",
             seaworthy_crypto::module::LINKED_AWS_LC_RS
         )
     );

@@ -191,18 +191,17 @@ fn the_known_modules_are_the_allowlist() {
     assert_eq!(FIPS_MODULES, seaworthy_crypto::module::FIPS_MODULES);
     let default = default_fips_module();
     assert_eq!(Some(&default), FIPS_MODULES.last());
-    assert_eq!(default.sys, "0.14.4");
-    assert_eq!(default.module, "4.2.0");
-    assert_eq!(default.symbol_prefix(), "aws_lc_fips_0_14_4_");
-    for sys in ["0.14.2", "0.14.3", "0.14.4"] {
-        let known = fips_module(sys).unwrap();
-        assert_eq!(known.module, "4.2.0");
+    assert_eq!(default.sys, "0.14.6");
+    assert_eq!(default.module, "4.3.0");
+    assert_eq!(default.symbol_prefix(), "aws_lc_fips_0_14_6_");
+    for known in FIPS_MODULES {
+        assert_eq!(fips_module(known.sys), Some(*known));
         assert_eq!(
             known.symbol_prefix(),
-            format!("aws_lc_fips_{}_", sys.replace('.', "_"))
+            format!("aws_lc_fips_{}_", known.sys.replace('.', "_"))
         );
     }
-    for unknown in ["0.13.0", "0.14.5", "0.14", "latest", ""] {
+    for unknown in ["0.13.0", "0.14.4", "0.14.5", "0.15.0", "0.14", "latest", ""] {
         assert!(fips_module(unknown).is_none(), "{unknown}");
     }
 }
@@ -211,103 +210,105 @@ fn the_known_modules_are_the_allowlist() {
 /// the module.
 #[test]
 fn the_fips_module_is_a_known_release_of_a_fips_build() {
-    let config = Config::parse(&profiles(false, "fips-module = \"0.14.2\"")).unwrap();
-    assert_eq!(config.fips_module().sys, "0.14.2");
-    assert_eq!(config.fips_symbol_prefix(), "aws_lc_fips_0_14_2_");
+    let config = Config::parse(&profiles(false, "fips-module = \"0.14.6\"")).unwrap();
+    assert_eq!(config.fips_module().sys, "0.14.6");
+    assert_eq!(config.fips_symbol_prefix(), "aws_lc_fips_0_14_6_");
     let pinned = Config::parse(&profiles(false, "")).unwrap();
     assert_eq!(
         pinned.fips_symbol_prefix(),
         seaworthy::config::default_fips_module().symbol_prefix()
     );
-    for unknown in ["0.13.0", "0.14.5", "4.2.0"] {
+    for unknown in ["0.13.0", "0.14.4", "0.14.5", "4.3.0"] {
         let err = Config::parse(&profiles(false, &format!("fips-module = \"{unknown}\"")))
             .unwrap_err()
             .to_string();
         assert!(
             err.contains(&format!(
                 "defaults.fips-module \"{unknown}\" isn't an aws-lc-fips-sys release"
-            )) && err.contains("0.14.2 builds AWS-LC FIPS 4.2.0")
-                && err.contains("0.14.3 builds AWS-LC FIPS 4.2.0")
-                && err.contains("0.14.4 builds AWS-LC FIPS 4.2.0"),
+            )) && err.contains("0.14.6 builds AWS-LC FIPS 4.3.0"),
             "{err}"
         );
     }
     let err =
-        Config::parse(&profiles(false, "fips-module = \"0.14.2\"").replace("fips = true\n", ""))
+        Config::parse(&profiles(false, "fips-module = \"0.14.6\"").replace("fips = true\n", ""))
             .unwrap_err()
             .to_string();
     assert!(err.contains("no product carries the FIPS module"), "{err}");
 }
 
 /// `verify` holds the FIPS product to the module `fips-module` names: its
-/// symbols on Linux, its DLL on Windows; another release's are refused.
+/// symbols on Linux, its DLL on Windows; another release's are refused, the
+/// one the list held before and one it doesn't know.
 #[test]
 fn verify_follows_the_chosen_module() {
-    let older = Config::parse(&profiles(false, "fips-module = \"0.14.2\"")).unwrap();
+    let named = Config::parse(&profiles(false, "fips-module = \"0.14.6\"")).unwrap();
+    let default = Config::parse(&profiles(false, "")).unwrap();
     let dir = tempfile::tempdir().unwrap();
-    artifacts(&older, dir.path(), "aws_lc_fips_0_14_2_");
-    assert_eq!(findings(&older, "fips", dir.path()), Vec::<String>::new());
-    // The same binaries against the default (the pinned 0.14.4).
-    let pinned = Config::parse(&profiles(false, "")).unwrap();
-    let found = findings(&pinned, "fips", dir.path());
-    for needle in [
-        "no aws_lc_fips_0_14_4_* symbols",
-        "AWS-LC FIPS symbols of a version other than aws_lc_fips_0_14_4_",
-        "does not import aws_lc_fips_0_14_4_crypto.dll",
-    ] {
-        assert!(
-            found.iter().any(|f| f.contains(needle)),
-            "{needle}: {found:#?}"
-        );
+    artifacts(&named, dir.path(), "aws_lc_fips_0_14_6_");
+    for config in [&named, &default] {
+        assert_eq!(findings(config, "fips", dir.path()), Vec::<String>::new());
     }
-    // And 0.14.4's binaries against fips-module = "0.14.2".
-    let dir = tempfile::tempdir().unwrap();
-    artifacts(&pinned, dir.path(), "aws_lc_fips_0_14_4_");
-    assert_eq!(findings(&pinned, "fips", dir.path()), Vec::<String>::new());
-    let found = findings(&older, "fips", dir.path());
-    assert!(
-        found
-            .iter()
-            .any(|f| f.contains("does not import aws_lc_fips_0_14_2_crypto.dll")),
-        "{found:#?}"
-    );
+    for other in ["aws_lc_fips_0_14_4_", "aws_lc_fips_0_14_7_"] {
+        let dir = tempfile::tempdir().unwrap();
+        artifacts(&named, dir.path(), other);
+        for config in [&named, &default] {
+            let found = findings(config, "fips", dir.path());
+            for needle in [
+                "no aws_lc_fips_0_14_6_* symbols",
+                "AWS-LC FIPS symbols of a version other than aws_lc_fips_0_14_6_",
+                "does not import aws_lc_fips_0_14_6_crypto.dll",
+            ] {
+                assert!(
+                    found.iter().any(|f| f.contains(needle)),
+                    "{other}: {needle}: {found:#?}"
+                );
+            }
+        }
+    }
 }
 
 /// `fips-check --module` checks one binary against a known release.
 #[test]
 fn fips_check_takes_the_module_release() {
     let dir = tempfile::tempdir().unwrap();
-    let binary = write(
-        dir.path(),
-        "core.so",
-        &Elf {
-            sections: vec![(".cpureq".into(), record(LINUX, "x86-64-v2", V2))],
-            symbols: vec![
-                ("aws_lc_fips_0_14_2_awslc_version_string".to_owned(), true),
-                ("aws_lc_fips_0_14_2_RAND_bytes".to_owned(), true),
-            ],
-            ..Elf::default()
-        }
-        .build(),
-    );
-    let run = |args: &[&str]| {
+    let core = |release: &str| {
+        write(
+            dir.path(),
+            &format!("core_{release}.so"),
+            &Elf {
+                sections: vec![(".cpureq".into(), record(LINUX, "x86-64-v2", V2))],
+                symbols: vec![
+                    (format!("aws_lc_fips_{release}_awslc_version_string"), true),
+                    (format!("aws_lc_fips_{release}_RAND_bytes"), true),
+                ],
+                ..Elf::default()
+            }
+            .build(),
+        )
+    };
+    let (listed, previous) = (core("0_14_6"), core("0_14_4"));
+    let run = |args: &[&str], binary: &Path| {
         std::process::Command::new(env!("CARGO_BIN_EXE_seaworthy"))
             .arg("fips-check")
             .args(args)
-            .arg(&binary)
+            .arg(binary)
             .output()
             .unwrap()
     };
-    let ok = run(&["--module", "0.14.2"]);
-    assert!(
-        ok.status.success(),
-        "{}",
-        String::from_utf8_lossy(&ok.stderr)
-    );
-    assert!(String::from_utf8_lossy(&ok.stdout).contains("aws_lc_fips_0_14_2_*"));
-    let pinned = run(&[]);
-    assert_eq!(pinned.status.code(), Some(1));
-    let unknown = run(&["--module", "0.13.0"]);
-    assert_eq!(unknown.status.code(), Some(2));
-    assert!(String::from_utf8_lossy(&unknown.stderr).contains("0.14.2, 0.14.3, 0.14.4"));
+    // Named or by default, the listed release passes, and another's fails.
+    for args in [&["--module", "0.14.6"][..], &[]] {
+        let ok = run(args, &listed);
+        assert!(
+            ok.status.success(),
+            "{args:?}: {}",
+            String::from_utf8_lossy(&ok.stderr)
+        );
+        assert!(String::from_utf8_lossy(&ok.stdout).contains("aws_lc_fips_0_14_6_*"));
+        assert_eq!(run(args, &previous).status.code(), Some(1), "{args:?}");
+    }
+    for release in ["0.13.0", "0.14.4"] {
+        let unknown = run(&["--module", release], &previous);
+        assert_eq!(unknown.status.code(), Some(2), "{release}");
+        assert!(String::from_utf8_lossy(&unknown.stderr).contains("0.14.6"));
+    }
 }

@@ -3,8 +3,24 @@
 All notable changes to seaworthy are recorded here. Versions follow [semver](https://semver.org): public interfaces
 and on-disk formats change only in a new major version.
 
-## Unreleased
+## Unreleased (to be 1.1.0)
 
+A minor version: no public interface or on-disk format changes meaning. FIPS builds have one step to take, below.
+
+- **FIPS builds move to AWS-LC FIPS 4.3.0, and must move in one step.** The FIPS allowlist holds
+  `aws-lc-fips-sys` 0.14.6 (AWS-LC FIPS 4.3.0) and `aws-lc-rs` 1.20.0, and no older release. If your
+  build enables `seaworthy-crypto/fips`, or your `seaworthy.toml` names a `fips-module`, then in the
+  same change that takes this version:
+  1. `cargo update -p aws-lc-fips-sys --precise 0.14.6`, then
+     `cargo update -p aws-lc-rs --precise 1.20.0`;
+  2. set `fips-module = "0.14.6"`.
+
+  Otherwise the build, `seaworthy verify` or the lockfile check stops with an error that names the
+  listed release. Builds without `fips` need `aws-lc-rs` 1.20.0 or later. Signatures, manifests and
+  archives are unchanged: older and newer versions read each other's.
+- A FIPS build refuses `CPPFLAGS` (and its `HOST_`, `TARGET_` and per-target forms), which cc-rs
+  1.12 and later pass into the module's C build. Unset it, or acknowledge it as
+  [docs/fips.md](docs/fips.md) says.
 - **`seaworthy-cbom`**, a new crate: crypto-use records. A cryptography facade's macros write, at
   compile time and into sections of their own, what each use of the facade is for, what it
   protects, the key it runs under and why it must exist, beside the facade's header (its backend,

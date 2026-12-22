@@ -5,29 +5,41 @@ a FIPS release binary.
 
 ## What `fips` does
 
-`seaworthy-crypto/fips` links the **AWS-LC FIPS 4.2.0** module (CMVP: in process, Comment
+`seaworthy-crypto/fips` links the **AWS-LC FIPS 4.3.0** module (CMVP: in process, Comment
 Resolution; its validated predecessor is AWS-LC 3, certificate #5314), built from source by
-`aws-lc-fips-sys` behind `aws-lc-rs`. Say "validated" only once a certificate names 4.2.0.
+`aws-lc-fips-sys` behind `aws-lc-rs`. Say "validated" only once a certificate names 4.3.0.
 
 ### The module allowlist
 
-`seaworthy-crypto` declares a **range** of both crates (`aws-lc-fips-sys >=0.14.2, <0.15`,
-`aws-lc-rs >=1.18.2, <2`), not exact pins: an exact pin in a library forces every library in a
+`seaworthy-crypto` declares a **range** of both crates (`aws-lc-fips-sys >=0.14.6, <0.15`,
+`aws-lc-rs >=1.20.0, <2`), not exact pins: an exact pin in a library forces every library in a
 graph (seaworthy-crypto, another cryptography crate's, an application's own) to move in lockstep. The
 application's `Cargo.lock` picks the releases, and the **FIPS allowlist**,
 `crates/seaworthy-crypto/fips-allowlist.txt`, decides which of them a FIPS build may link:
 
 | `aws-lc-fips-sys` | AWS-LC FIPS module | Branch | Status |
 |---|---|---|---|
-| `0.14.2` | 4.2.0 | 4 | CMVP: in process, Comment Resolution |
-| `0.14.3` | 4.2.0 | 4 | CMVP: in process, Comment Resolution |
-| `0.14.4` | 4.2.0 | 4 | CMVP: in process, Comment Resolution |
+| `0.14.6` | 4.3.0 | 4 | CMVP: in process, Comment Resolution |
 
-and `aws-lc-rs` 1.18.2 and 1.19.0, both of which bind the 0.14 series. 0.14.4 builds AWS-LC
-commit `b67630c7…`, the head of AWS's `fips-2025-09-12-lts` branch on 2026-10-23: the `v4.2.0`
-tag plus seven backports to libssl, X.509, the error tables and the build. `crypto/fipsmodule`
-and `third_party/jitterentropy` are byte for byte those of 0.14.2 and 0.14.3, and the three
-releases read the same build-environment knobs.
+and `aws-lc-rs` 1.20.0, which binds the 0.14 series. 0.14.6 builds AWS-LC commit
+`77eccb65dfcc244f0c6f59b04898603e43f5dd6e` (2026-12-17) of AWS's `fips-2025-09-12-lts` branch:
+4.3.0 plus two backports, to PKCS#7 and to the module's boundary markers on 64-bit ARM. Against
+0.14.4 (4.2.0), the approved services are the same. On Apple silicon the module's integrity check
+now also covers its Curve25519 tables, which 4.2.0 left outside it.
+
+The list holds **one module version at a time**, so that every statement about "the linked module"
+has one meaning. When it moves to a newer one, a FIPS build moves its `aws-lc-fips-sys` and
+`aws-lc-rs` in the same step:
+
+```sh
+cargo update -p aws-lc-fips-sys --precise 0.14.6
+cargo update -p aws-lc-rs --precise 1.20.0
+```
+
+**Only the 4.x series** (`aws-lc-fips-sys` 0.14) **joins, until NIST lists AWS-LC 5**: the
+maintainer's decision of December 22, 2026. AWS expects `aws-lc-fips-sys` to move to AWS-LC 5 in
+the first quarter of 2027, possibly before that module's validation completes
+([aws-lc-rs issue 1394](https://github.com/aws/aws-lc-rs/issues/1394)).
 
 The file is the one source of truth in this repository. A module that is not on it is refused at
 every point:
@@ -39,8 +51,8 @@ every point:
   same script turns the file into `seaworthy_crypto::module::FIPS_MODULES`;
 - **startup:** `seaworthy_crypto::module::startup_self_check()` holds the module the process
   links, read at runtime (its version, FIPS mode, its branch), to the allowlist entry of the
-  release the build linked, and reports both (`LinkedModule::identity`: `AWS-LC FIPS 4.2.0
-  (aws-lc-fips-sys 0.14.4, aws-lc-rs 1.19.0)`; the build provenance records them too);
+  release the build linked, and reports both (`LinkedModule::identity`: `AWS-LC FIPS 4.3.0
+  (aws-lc-fips-sys 0.14.6, aws-lc-rs 1.20.0)`; the build provenance records them too);
 - **CI:** `scripts/check-fips-lock.sh` holds every lockfile to the list (one release of each
   crate, both listed); the `fips` tests run the startup check;
 - **release binaries:** `scripts/verify-fips-binary.sh` requires exactly one module's symbols, of
@@ -73,7 +85,7 @@ by the module's service indicator.
 
 ### Signature schemes
 
-| Scheme | Approved by the linked 4.2.0 module | On the validated AWS-LC 3 certificate |
+| Scheme | Approved by the linked 4.3.0 module | On the validated AWS-LC 3 certificate |
 |---|---|---|
 | ML-DSA-87 | yes | no |
 | ECDSA P-256/SHA-256 | yes | yes |
@@ -135,8 +147,8 @@ variable, every knob that silently changes what goes into the module:
 - `AWS_LC_FIPS_SYS_*` variables other than the tool selection (`CC`, `CXX`, `HOST_*`,
   `TARGET_*`, `CMAKE`, `CMAKE_GENERATOR`), for example `SMALL`, `NO_ASM`, `SANITIZER`, `C_STD`,
   `CFLAGS`, `SYSTEM_DIR`; unknown ones too;
-- C flags that reach the module build: `CFLAGS`, `CXXFLAGS`, `HOST_CFLAGS`, `TARGET_CFLAGS`,
-  `CFLAGS_<target>`, `ASMFLAGS`, `CRATE_CC_NO_DEFAULTS`, `CMAKE_TOOLCHAIN_FILE`;
+- C flags that reach the module build: `CFLAGS`, `HOST_CFLAGS`, `TARGET_CFLAGS`,
+  `CFLAGS_<target>`, the same forms of `CPPFLAGS` and `CXXFLAGS`, `ASMFLAGS`, `CRATE_CC_NO_DEFAULTS`, `CMAKE_TOOLCHAIN_FILE`;
 - Rust codegen flags that cc-rs passes into every C build it drives: `-C target-feature` (except
   `crt-static`), `code-model`, `relocation-model`, PGO, `force-frame-pointers`, `lto`,
   `stack-protector` and similar, and `-Z branch-protection`.
@@ -177,7 +189,7 @@ target/release/examples/fips_selfcheck --expect-fips
   and signing are checked the same way
   ([packaging.md](packaging.md#what-changes-after-the-build)). It finds the one module the binary
   links and requires its release to be on the allowlist (`--allowlist FILE`, by default this
-  repository's), or to be the release `--module 0.14.4` (or `--prefix aws_lc_fips_0_14_4_`)
+  repository's), or to be the release `--module 0.14.6` (or `--prefix aws_lc_fips_0_14_6_`)
   names; it reports the release it found. It requires that release's symbols with
   `awslc_version_string` defined in text (the Security Policy's static-link check), and zero
   non-FIPS `aws_lc_<version>_*`, `ring_core_*` or other-release FIPS symbols. `--self-test`
@@ -186,7 +198,7 @@ target/release/examples/fips_selfcheck --expect-fips
   allowlisted-module assertion), `is_fips()`, and prints the module, the crates that built it,
   the allowlist, its CMVP status and the build provenance; it fails unless the process runs FIPS.
 - `cargo test -p seaworthy-crypto --features fips` runs the FIPS-only tests, including the
-  assertion that the linked module is an allowlisted AWS-LC FIPS 4.2.0 build.
+  assertion that the linked module is an allowlisted AWS-LC FIPS 4.3.0 build.
 
 ### macOS cores
 
@@ -218,7 +230,7 @@ fips-check --module`) then require that release's symbol prefix
 (`aws_lc_fips_<major>_<minor>_<patch>_`) and module libraries (`aws_lc_fips_<…>_crypto.dll`,
 `libaws_lc_fips_<…>_crypto.dylib`). `fips-module` accepts exactly the allowlist
 (`seaworthy::config::FIPS_MODULES` is `seaworthy_crypto::module::FIPS_MODULES`); unset, it is the
-newest release on it (`0.14.4`). Name it: the product's lockfile check compares its locked
+newest release on it (`0.14.6`). Name it: the product's lockfile check compares its locked
 `aws-lc-fips-sys` with it, and a default that moves with seaworthy would move the product's
 module with it.
 

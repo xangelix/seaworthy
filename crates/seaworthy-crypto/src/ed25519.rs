@@ -2,7 +2,7 @@
 //! FIPS 186-5) IS an approved service of the AWS-LC FIPS module: the
 //! validated AWS-LC 3 module (CMVP #5314/#5298) lists EdDSA
 //! KeyGen/SigGen/SigVer on Ed25519 in its approved-algorithm and
-//! approved-service tables, and the linked 4.2.0 module's service indicator
+//! approved-service tables, and the linked 4.3.0 module's service indicator
 //! marks it approved (see [`crate::fips_policy`] for the sources). Ed25519
 //! is the fast/compact classical option next to ECDSA P-256
 //! ([`crate::ecdsa`]) and post-quantum ML-DSA-87 ([`crate::mldsa`]).
