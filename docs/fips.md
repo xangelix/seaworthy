@@ -5,9 +5,11 @@ a FIPS release binary.
 
 ## What `fips` does
 
-`seaworthy-crypto/fips` links the **AWS-LC FIPS 4.3.0** module (CMVP: in process, Comment
-Resolution; its validated predecessor is AWS-LC 3, certificate #5314), built from source by
-`aws-lc-fips-sys` behind `aws-lc-rs`. Say "validated" only once a certificate names 4.3.0.
+`seaworthy-crypto/fips` links the **AWS-LC FIPS 4.3.0** module, built from source by
+`aws-lc-fips-sys` behind `aws-lc-rs`. It is from the update stream of the version NIST validated
+(4.0.0, certificates [#5595](https://csrc.nist.gov/projects/cryptographic-module-validation-program/certificate/5595)
+and [#5596](https://csrc.nist.gov/projects/cryptographic-module-validation-program/certificate/5596));
+this version is not itself on a certificate, so never call it, or a build of it, "validated".
 
 ### The module allowlist
 
@@ -19,7 +21,7 @@ application's `Cargo.lock` picks the releases, and the **FIPS allowlist**,
 
 | `aws-lc-fips-sys` | AWS-LC FIPS module | Branch | Status |
 |---|---|---|---|
-| `0.14.6` | 4.3.0 | 4 | CMVP: in process, Comment Resolution |
+| `0.14.6` | 4.3.0 | 4 | update stream of 4.0.0, certificates #5595 and #5596 |
 
 and `aws-lc-rs` 1.20.0, which binds the 0.14 series. 0.14.6 builds AWS-LC commit
 `77eccb65dfcc244f0c6f59b04898603e43f5dd6e` (2026-12-17) of AWS's `fips-2025-09-12-lts` branch:
@@ -87,12 +89,13 @@ by the module's service indicator.
 
 | Scheme | Approved by the linked 4.3.0 module | On the validated AWS-LC 3 certificate |
 |---|---|---|
-| ML-DSA-87 | yes | no |
+| ML-DSA-87 | yes | no (on AWS-LC 4's, #5595 and #5596, for 4.0.0) |
 | ECDSA P-256/SHA-256 | yes | yes |
 | Ed25519 | yes | yes |
 
-A deployment that must use only what a validated certificate lists today installs
-`fips_policy::AlgorithmPolicy::CERTIFIED_ONLY` at boot; intake points then refuse ML-DSA-87.
+A deployment that must use only what the AWS-LC 3 certificates (#5314, #5298) list installs
+`fips_policy::AlgorithmPolicy::CERTIFIED_ONLY` at boot; intake points then refuse ML-DSA-87. The
+AWS-LC 4 certificates list ML-DSA, for 4.0.0; the policy does not go by them.
 
 FIPS 204 defines no ML-DSA public-key validation, and the module performs none: any 2592 bytes
 are a key it verifies under, including keys under which a signature computed from public data
@@ -266,6 +269,6 @@ a Linux core, or of a macOS core ([macOS cores](#macos-cores)).
 - The module's tested operating environments are Amazon Linux 2023 on specific hardware.
   Building and deploying elsewhere is a vendor-affirmed operating environment; record that
   decision in your security documentation.
-- Whether the 4.x Security Policy claims an entropy-source certificate for the CPU-jitter
-  source (and so whether the SP 800-90B key-strength caveat applies) is to be confirmed from the
-  4.x Security Policy when its certificate issues.
+- The Security Policy of 4.0.0 (certificate #5596, section 2.8) names entropy certificate E280 for
+  the CPU-jitter source, on the processors it lists. On another processor the entropy claim is, like
+  the operating environment, yours to affirm.

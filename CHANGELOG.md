@@ -21,6 +21,10 @@ A minor version: no public interface or on-disk format changes meaning. FIPS bui
 - A FIPS build refuses `CPPFLAGS` (and its `HOST_`, `TARGET_` and per-target forms), which cc-rs
   1.12 and later pass into the module's C build. Unset it, or acknowledge it as
   [docs/fips.md](docs/fips.md) says.
+- The FIPS status texts are current: NIST validated AWS-LC FIPS 4.0.0 (certificates #5595 and
+  #5596), and the linked 4.3.0 is from its update stream, not itself on a certificate.
+  `AlgorithmPolicy::CERTIFIED_ONLY` admits what it did before; its texts now say that it goes by the
+  AWS-LC 3 certificates.
 - **`seaworthy-cbom`**, a new crate: crypto-use records. A cryptography facade's macros write, at
   compile time and into sections of their own, what each use of the facade is for, what it
   protects, the key it runs under and why it must exist, beside the facade's header (its backend,

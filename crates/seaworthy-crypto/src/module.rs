@@ -136,12 +136,14 @@ pub const LINKED_FIPS_SYS: Option<&str> = if LINKED_FIPS_SYS_STAMP.is_empty() {
     Some(LINKED_FIPS_SYS_STAMP)
 };
 
-/// The module's CMVP status, the one wording docs and evidence use (the
-/// design assumes 4.3.0 will be validated; say "validated" only once the
-/// certificate issues and names 4.3.0). It covers every allowlisted module:
-/// a test holds each listed module version to it.
-pub const CMVP_STATUS: &str = "AWS-LC FIPS 4.3.0 module (CMVP: in process, Comment Resolution; its \
-                               validated predecessor is AWS-LC 3, certificate #5314)";
+/// The module's CMVP status, the one wording docs and evidence use. NIST
+/// validated AWS-LC FIPS 4.0.0 (certificates #5595, dynamic, and #5596,
+/// static); the linked version is a later release of the same branch, so
+/// never call it, or a build of it, "validated". It covers every
+/// allowlisted module: a test holds each listed module version to it.
+pub const CMVP_STATUS: &str = "AWS-LC FIPS 4.3.0 module, from the update stream of the version NIST \
+                               validated (4.0.0, certificates #5595 and #5596); this version is \
+                               not itself on a certificate";
 /// How many bytes [`startup_self_check`] draws from the module DRBG.
 pub const SELF_CHECK_RNG_BYTES: usize = 32;
 

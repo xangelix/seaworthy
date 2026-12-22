@@ -140,8 +140,9 @@ pub struct Defaults {
     #[serde(default)]
     pub fips: bool,
     /// The `aws-lc-fips-sys` release the FIPS products' cores are built
-    /// with (`"0.14.6"`): one of [`FIPS_MODULES`], each known to build a
-    /// validated, or in-process, AWS-LC FIPS module. It names the module's
+    /// with (`"0.14.6"`): one of [`FIPS_MODULES`], each known to build an
+    /// AWS-LC FIPS module that is validated or from the update stream of a
+    /// validated one. It names the module's
     /// symbol prefix and libraries the FIPS checks require
     /// ([`Config::fips_symbol_prefix`]). Default: the newest release on
     /// `seaworthy-crypto`'s FIPS allowlist ([`default_fips_module`]).
@@ -196,9 +197,9 @@ pub use seaworthy_crypto::module::FipsModule;
 /// The `aws-lc-fips-sys` releases `defaults.fips-module` accepts:
 /// `seaworthy-crypto`'s FIPS allowlist (`fips-allowlist.txt`, the one
 /// source of truth, which the crypto crate also enforces at build time and
-/// at startup). Each builds an AWS-LC FIPS module that is validated or in
-/// the CMVP's process (AWS-LC FIPS 4.3.0: in process, its validated
-/// predecessor AWS-LC 3, certificate #5314), and was built and checked with
+/// at startup). Each builds an AWS-LC FIPS module that is validated or from
+/// the update stream of a validated one (AWS-LC FIPS 4.3.0: update stream of
+/// 4.0.0, certificates #5595 and #5596), and was built and checked with
 /// seaworthy's FIPS checks. Another release joins only when its module
 /// release and symbol prefix are confirmed the same way: add it to the
 /// allowlist, and the module's status to `docs/fips.md`.
@@ -2582,7 +2583,7 @@ impl Config {
         if let Some(version) = &d.fips_module {
             if fips_module(version).is_none() {
                 return Err(DistError::Config(format!(
-                    "defaults.fips-module {version:?} isn't an aws-lc-fips-sys release on seaworthy's FIPS allowlist, each known to build a validated or in-process AWS-LC FIPS module ({})",
+                    "defaults.fips-module {version:?} isn't an aws-lc-fips-sys release on seaworthy's FIPS allowlist, each known to build an AWS-LC FIPS module that is validated or from the update stream of a validated one ({})",
                     FIPS_MODULES
                         .iter()
                         .map(|m| format!("{} builds AWS-LC FIPS {}", m.sys, m.module))

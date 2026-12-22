@@ -12,8 +12,8 @@ categories = ["cryptography"]
 
 [features]
 # The one FIPS switch of the crate family. It forwards to `aws-lc-rs/fips`:
-# the AWS-LC FIPS 4.3.0 module backend (CMVP: in process, Comment
-# Resolution; its validated predecessor is AWS-LC 3, certificate #5314),
+# the AWS-LC FIPS 4.3.0 module backend (update stream of 4.0.0,
+# certificates #5595 and #5596),
 # built from source by `aws-lc-fips-sys` (enabled here too, so the build
 # script can read and check the release the build links). Applications
 # enable it; libraries never set it.

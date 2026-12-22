@@ -23,8 +23,8 @@ plus `ct_eq` (constant-time compare), `is_fips()`, `tls_provider()` and
 `install_default_tls_provider()` at the crate root.
 
 **No primitives are implemented here.** Everything delegates to AWS-LC. With the `fips`
-feature that is the AWS-LC FIPS 4.3.0 module (CMVP: in process, Comment Resolution; its
-validated predecessor is AWS-LC 3, certificate #5314). The manifest accepts a range of
+feature that is the AWS-LC FIPS 4.3.0 module (update stream of 4.0.0, certificates #5595 and
+#5596; this version is not itself on a certificate). The manifest accepts a range of
 `aws-lc-fips-sys` (`>=0.14.6, <0.15`) and `aws-lc-rs` (`>=1.20.0, <2`), so libraries in one
 graph need not move together; the FIPS allowlist, `fips-allowlist.txt` (`aws-lc-fips-sys`
 0.14.6, which builds AWS-LC FIPS 4.3.0, and `aws-lc-rs` 1.20.0), decides which releases a FIPS
@@ -122,12 +122,12 @@ keys `SEAWORTHY_TLS_GROUPS`, `SEAWORTHY_TLS_MIN_VERSION`, `SEAWORTHY_TLS_REQUIRE
 
 | Scheme | Approved by the linked 4.3.0 module | On the validated AWS-LC 3 certificate |
 |---|---|---|
-| ML-DSA-87 | yes | no |
+| ML-DSA-87 | yes | no (on AWS-LC 4's, #5595 and #5596, for 4.0.0) |
 | ECDSA P-256/SHA-256 | yes | yes |
 | Ed25519 | yes | yes |
 
-`fips_policy::AlgorithmPolicy::CERTIFIED_ONLY` admits only what a validated certificate lists
-today (it refuses ML-DSA-87); `AlgorithmPolicy::ML_DSA_87_ONLY` admits only the post-quantum
+`fips_policy::AlgorithmPolicy::CERTIFIED_ONLY` admits only what the AWS-LC 3
+certificates (#5314, #5298) list (it refuses ML-DSA-87); `AlgorithmPolicy::ML_DSA_87_ONLY` admits only the post-quantum
 scheme.
 
 ## Caveats
