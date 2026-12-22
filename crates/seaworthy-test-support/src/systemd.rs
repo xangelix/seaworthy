@@ -364,7 +364,12 @@ async fn require_cgroup_v2(docker: &bollard::Docker) {
 async fn provisioned(docker: &bollard::Docker, distro: Distro) -> String {
     let (repository, tag) = distro.provisioned_image();
     let reference = format!("{repository}:{tag}");
-    if let Ok(image) = docker.inspect_image(&reference).await
+    if let Ok(image) = docker
+        .inspect_image(
+            &reference,
+            None::<bollard::query_parameters::InspectImageOptions>,
+        )
+        .await
         && let Some(id) = image.id
     {
         return id;
@@ -458,7 +463,8 @@ pub async fn start(distro: Distro, files: &[(String, Vec<u8>)]) -> SystemdHost {
             .with_mount(Mount::tmpfs_mount("/tmp"))
             .with_startup_timeout(Duration::from_secs(120));
         for (path, bytes) in files {
-            request = request.with_copy_to(path.clone(), CopyDataSource::Data(bytes.clone()));
+            request =
+                request.with_copy_to(path.clone(), CopyDataSource::Data(bytes.clone().into()));
         }
         request
     })
