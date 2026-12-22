@@ -6,9 +6,8 @@
 //! and a set of environment variables silently changes what goes into the
 //! module boundary: `AWS_LC_FIPS_SYS_*` knobs (`SMALL`, `NO_ASM`,
 //! `SANITIZER`, `C_STD`, a pre-installed library via `SYSTEM_DIR` …), the
-//! C flags cc-rs/cmake-rs pass to the C build (`CFLAGS`, `TARGET_CFLAGS`,
-//! `CFLAGS_<target>`, the same forms of `CPPFLAGS`, which cc-rs reads since
-//! 1.12, `CRATE_CC_NO_DEFAULTS`, a CMake toolchain file), and
+//! flags cc-rs, cmake-rs, CMake and the compilers themselves take from the
+//! environment ([`REFUSED_VARS`], the one list, with what reads each), and
 //! the Rust codegen flags cc-rs 1.x INHERITS into every C build it drives
 //! (`-C target-feature`, `-C code-model`, `-C relocation-model`, PGO, …).
 //! The Security Policy's build procedure (§11.1) admits "no additions,
@@ -88,32 +87,123 @@ const KNOWN_SUFFIXES: [&str; 35] = [
     "ANDROID_STANDALONE_TOOLCHAIN",
 ];
 
-/// Unprefixed variables that change the C build (cc-rs / cmake-rs / the
-/// sys crate's fallbacks); a `_<target>` form is checked too.
-const GENERIC_FLAG_VARS: [&str; 12] = [
-    "CFLAGS",
-    "CPPFLAGS",
-    "CXXFLAGS",
-    "HOST_CFLAGS",
-    "TARGET_CFLAGS",
-    "HOST_CPPFLAGS",
-    "TARGET_CPPFLAGS",
-    "HOST_CXXFLAGS",
-    "TARGET_CXXFLAGS",
-    "ASMFLAGS",
-    "CMAKE_TOOLCHAIN_FILE",
-    "CRATE_CC_NO_DEFAULTS",
+/// An unprefixed variable that changes the module's C build.
+struct Refused {
+    /// Its name.
+    name: &'static str,
+    /// What reads it (cc-rs 1.15, cmake-rs 0.1.58, CMake's documented
+    /// environment variables, the compilers and the module's generators).
+    read_by: &'static str,
+    /// Which spellings are read.
+    forms: Forms,
+}
+
+/// The spellings of a variable its reader looks for.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Forms {
+    /// The name alone.
+    Plain,
+    /// The name alone, by the MSVC tools: refused for an msvc target only
+    /// (`CL` and `LINK` mean nothing elsewhere).
+    Msvc,
+    /// cc-rs's and cmake-rs's lookup: `NAME_<target>`, `NAME_<target_>`,
+    /// `HOST_NAME` or `TARGET_NAME`, `NAME`.
+    PerTarget,
+}
+
+const fn refused(name: &'static str, read_by: &'static str, forms: Forms) -> Refused {
+    Refused {
+        name,
+        read_by,
+        forms,
+    }
+}
+
+/// THE list of unprefixed variables a FIPS build refuses: each can put a
+/// flag, a header, a library or another generator into the module's build
+/// without a trace. The `AWS_LC_FIPS_SYS_*` knobs are [`KNOWN_SUFFIXES`].
+/// Review it when cc, cmake or aws-lc-fips-sys moves.
+const REFUSED_VARS: [Refused; 24] = [
+    // Compiler and linker flags.
+    refused("CFLAGS", "cc-rs, CMake", Forms::PerTarget),
+    refused("CPPFLAGS", "cc-rs (since 1.12)", Forms::PerTarget),
+    refused("CXXFLAGS", "cc-rs, CMake", Forms::PerTarget),
+    refused("ASMFLAGS", "CMake", Forms::PerTarget),
+    refused(
+        "LDFLAGS",
+        "CMake, aws-lc-fips-sys's probes",
+        Forms::PerTarget,
+    ),
+    // How those crates build.
+    refused("CRATE_CC_NO_DEFAULTS", "cc-rs", Forms::PerTarget),
+    refused("CC_SHELL_ESCAPED_FLAGS", "cc-rs", Forms::Plain),
+    refused("CMAKE_TOOLCHAIN_FILE", "cmake-rs, CMake", Forms::PerTarget),
+    refused("CMAKE_OSX_ARCHITECTURES", "CMake", Forms::Plain),
+    refused("MAKEFILES", "make", Forms::Plain),
+    // The compilers' own environment.
+    refused("CCC_OVERRIDE_OPTIONS", "Clang", Forms::Plain),
+    refused("CPATH", "Clang, GCC", Forms::Plain),
+    refused("C_INCLUDE_PATH", "Clang, GCC", Forms::Plain),
+    refused("CPLUS_INCLUDE_PATH", "Clang, GCC", Forms::Plain),
+    refused("COMPILER_PATH", "Clang, GCC", Forms::Plain),
+    refused("GCC_EXEC_PREFIX", "GCC", Forms::Plain),
+    refused("CL", "MSVC's cl", Forms::Msvc),
+    refused("_CL_", "MSVC's cl", Forms::Msvc),
+    refused("LINK", "MSVC's link", Forms::Msvc),
+    refused("_LINK_", "MSVC's link", Forms::Msvc),
+    refused("NASMENV", "NASM", Forms::Plain),
+    // The module's generators: Go (`delocate`, `inject_hash`) and Perl (the
+    // assembly).
+    refused("GOEXPERIMENT", "Go", Forms::Plain),
+    refused("PERL5OPT", "Perl", Forms::Plain),
+    refused("PERL5LIB", "Perl", Forms::Plain),
 ];
 
-/// Unprefixed tool selections the sys crate falls back to (recorded).
-const GENERIC_TOOL_VARS: [&str; 7] = [
+impl Refused {
+    /// Every spelling of this variable a build for `target` could read.
+    fn names(&self, target: &str) -> Vec<String> {
+        let name = self.name;
+        match self.forms {
+            Forms::Plain => vec![name.to_string()],
+            Forms::Msvc if target.ends_with("-msvc") => vec![name.to_string()],
+            Forms::Msvc => Vec::new(),
+            Forms::PerTarget => {
+                let mut names = vec![
+                    name.to_string(),
+                    format!("HOST_{name}"),
+                    format!("TARGET_{name}"),
+                    format!("{name}_{}", target_suffix(target)),
+                    format!("{name}_{target}"),
+                ];
+                names.dedup();
+                names
+            }
+        }
+    }
+}
+
+/// Unprefixed selections of a tool, a wrapper around one, or the system SDK
+/// (recorded in the provenance, not refused): cc-rs, cmake-rs, CMake and Go
+/// read them.
+const GENERIC_TOOL_VARS: [&str; 18] = [
     "CC",
     "CXX",
     "HOST_CC",
     "HOST_CXX",
     "TARGET_CC",
     "TARGET_CXX",
+    "CROSS_COMPILE",
+    "CC_KNOWN_WRAPPER_CUSTOM",
     "CMAKE_GENERATOR",
+    "CMAKE_GENERATOR_PLATFORM",
+    "CMAKE_GENERATOR_TOOLSET",
+    "CMAKE_C_COMPILER_LAUNCHER",
+    "CMAKE_CXX_COMPILER_LAUNCHER",
+    "CMAKE_PREFIX_PATH",
+    "GOFLAGS",
+    "GOTOOLCHAIN",
+    "MACOSX_DEPLOYMENT_TARGET",
+    "SDKROOT",
 ];
 
 /// The `-C` codegen options cc-rs 1.x maps into every C build it drives
@@ -213,19 +303,18 @@ pub(crate) fn watched_names(target: &str) -> Vec<String> {
         names.push(format!("{PREFIX}{known}"));
         names.push(format!("{PREFIX}{known}_{suffix}"));
     }
-    for generic in GENERIC_FLAG_VARS
-        .iter()
-        .chain(GENERIC_TOOL_VARS.iter())
-        .chain(
-            [
-                "OPENSSL_DIR",
-                "OPENSSL_LIB_DIR",
-                "OPENSSL_INCLUDE_DIR",
-                "CMAKE",
-            ]
-            .iter(),
-        )
-    {
+    for refused in &REFUSED_VARS {
+        names.extend(refused.names(target));
+    }
+    for generic in GENERIC_TOOL_VARS.iter().chain(
+        [
+            "OPENSSL_DIR",
+            "OPENSSL_LIB_DIR",
+            "OPENSSL_INCLUDE_DIR",
+            "CMAKE",
+        ]
+        .iter(),
+    ) {
         names.push((*generic).to_string());
         names.push(format!("{generic}_{suffix}"));
         names.push(format!("{generic}_{target}"));
@@ -326,23 +415,21 @@ pub(crate) fn evaluate(vars: &[(String, String)], target: &str, fips: bool) -> V
         }
     }
 
-    // 2. Unprefixed flags that reach the C build.
-    for base in GENERIC_FLAG_VARS {
-        for name in [
-            base.to_string(),
-            format!("{base}_{suffix}"),
-            format!("{base}_{target}"),
-        ] {
+    // 2. Unprefixed variables that reach the C build.
+    for refused in &REFUSED_VARS {
+        for name in refused.names(target) {
             if let Some(value) = get(&name)
                 && !value.trim().is_empty()
                 && !found.iter().any(|f| f.key == name)
             {
+                let read_by = refused.read_by;
                 found.push(Finding {
-                    key: name.clone(),
                     detail: format!(
-                        "{name}={value} reaches the AWS-LC FIPS module's C build (cc-rs / \
-                         cmake-rs) — the Security Policy's build procedure admits no alterations"
+                        "{name}={value} reaches the AWS-LC FIPS module's build (read by \
+                         {read_by}) — the Security Policy's build procedure admits no \
+                         alterations"
                     ),
+                    key: name,
                 });
             }
         }

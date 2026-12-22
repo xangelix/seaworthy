@@ -93,27 +93,75 @@ fn module_altering_sys_knobs_are_refused_by_name() {
     }
 }
 
+/// Every variable cc-rs, cmake-rs, CMake, the compilers and the module's
+/// generators take flags, headers or libraries from, in every spelling they
+/// read. A name added to a reader and missing here is a silent module
+/// change (`CPPFLAGS` was one, from cc-rs 1.12).
 #[test]
-fn c_flags_that_reach_the_module_build_are_refused() {
-    for knob in [
+fn variables_that_reach_the_module_build_are_refused() {
+    const PER_TARGET: [&str; 7] = [
         "CFLAGS",
-        "TARGET_CFLAGS",
-        "HOST_CFLAGS",
-        "CXXFLAGS",
         "CPPFLAGS",
-        "TARGET_CPPFLAGS",
-        "HOST_CPPFLAGS",
-        "CPPFLAGS_x86_64_unknown_linux_gnu",
-        "CPPFLAGS_x86_64-unknown-linux-gnu",
-        "CFLAGS_x86_64_unknown_linux_gnu",
-        "CFLAGS_x86_64-unknown-linux-gnu",
+        "CXXFLAGS",
+        "ASMFLAGS",
+        "LDFLAGS",
         "CRATE_CC_NO_DEFAULTS",
         "CMAKE_TOOLCHAIN_FILE",
-    ] {
+    ];
+    const PLAIN: [&str; 13] = [
+        "CC_SHELL_ESCAPED_FLAGS",
+        "CMAKE_OSX_ARCHITECTURES",
+        "MAKEFILES",
+        "CCC_OVERRIDE_OPTIONS",
+        "CPATH",
+        "C_INCLUDE_PATH",
+        "CPLUS_INCLUDE_PATH",
+        "COMPILER_PATH",
+        "GCC_EXEC_PREFIX",
+        "NASMENV",
+        "GOEXPERIMENT",
+        "PERL5OPT",
+        "PERL5LIB",
+    ];
+    let mut names: Vec<String> = PLAIN.map(str::to_string).to_vec();
+    for name in PER_TARGET {
+        names.extend([
+            name.to_string(),
+            format!("HOST_{name}"),
+            format!("TARGET_{name}"),
+            format!("{name}_x86_64_unknown_linux_gnu"),
+            format!("{name}_x86_64-unknown-linux-gnu"),
+        ]);
+    }
+    let watched = knobs::watched_names(LINUX);
+    for knob in &names {
         let mut vars = clean();
         vars.push((knob, "-O1 -march=znver4"));
         let verdict = knobs::evaluate(&env(&vars), LINUX, true);
-        assert_eq!(refused_keys(&verdict), vec![knob], "{knob}");
+        assert_eq!(refused_keys(&verdict), vec![knob.as_str()], "{knob}");
+        assert!(watched.contains(knob), "{knob} is a rerun trigger");
+    }
+    // The MSVC tools' own variables, where those tools run and only there.
+    for knob in ["CL", "_CL_", "LINK", "_LINK_"] {
+        let mut vars = clean();
+        vars.push((knob, "/O1"));
+        let windows = knobs::evaluate(&env(&vars), "x86_64-pc-windows-msvc", true);
+        assert_eq!(refused_keys(&windows), vec![knob]);
+        let linux = knobs::evaluate(&env(&vars), LINUX, true);
+        assert!(linux.refused.is_empty(), "{knob}: {:?}", linux.refused);
+    }
+    // A deployment target, an SDK and a local Go toolchain select tools: a
+    // macOS or container build sets them. Recorded, not refused.
+    for (tool, value) in [
+        ("MACOSX_DEPLOYMENT_TARGET", "11.0"),
+        ("SDKROOT", "/sdk"),
+        ("GOTOOLCHAIN", "local"),
+    ] {
+        let mut vars = clean();
+        vars.push((tool, value));
+        let verdict = knobs::evaluate(&env(&vars), LINUX, true);
+        assert!(verdict.refused.is_empty(), "{tool}: {:?}", verdict.refused);
+        assert!(verdict.recorded.contains(&format!("{tool}={value}")));
     }
     // An EMPTY flags variable changes nothing.
     let mut vars = clean();

@@ -97,8 +97,8 @@ A deployment that must admit only **algorithms** a CMVP certificate valid today 
 `fips_policy::AlgorithmPolicy::CERTIFIED_ONLY` at boot. Since the AWS-LC 4 certificates that is all
 three: both security policies list ML-DSA-87 key generation, signing and verification in Table 5
 (approved algorithms) and Table 14 (approved services). The policy is about the algorithm; it does
-not say that the linked version is itself on a certificate, and it is not. A deployment that must
-not use ML-DSA names its algorithms: `SignatureSet::empty().with(Service::EcdsaP256)`, for example.
+not say that the linked version is itself on a certificate, and it is not. To admit fewer
+algorithms, name them in the policy's `SignatureSet`.
 
 FIPS 204 defines no ML-DSA public-key validation, and the module performs none: any 2592 bytes
 are a key it verifies under, including keys under which a signature computed from public data
@@ -153,8 +153,19 @@ variable, every knob that silently changes what goes into the module:
 - `AWS_LC_FIPS_SYS_*` variables other than the tool selection (`CC`, `CXX`, `HOST_*`,
   `TARGET_*`, `CMAKE`, `CMAKE_GENERATOR`), for example `SMALL`, `NO_ASM`, `SANITIZER`, `C_STD`,
   `CFLAGS`, `SYSTEM_DIR`; unknown ones too;
-- C flags that reach the module build: `CFLAGS`, `HOST_CFLAGS`, `TARGET_CFLAGS`,
-  `CFLAGS_<target>`, the same forms of `CPPFLAGS` and `CXXFLAGS`, `ASMFLAGS`, `CRATE_CC_NO_DEFAULTS`, `CMAKE_TOOLCHAIN_FILE`;
+- variables the build tools and compilers read by themselves (`build/knobs.rs` holds the list):
+
+  | Variable | Read by |
+  |---|---|
+  | `CFLAGS`, `CPPFLAGS`, `CXXFLAGS`, `ASMFLAGS`, `LDFLAGS`, `CRATE_CC_NO_DEFAULTS`, `CMAKE_TOOLCHAIN_FILE`, each also as `HOST_…`, `TARGET_…` and `…_<target>` | cc-rs, cmake-rs, CMake |
+  | `CC_SHELL_ESCAPED_FLAGS` | cc-rs |
+  | `CMAKE_OSX_ARCHITECTURES`, `MAKEFILES` | CMake, make |
+  | `CCC_OVERRIDE_OPTIONS`, `CPATH`, `C_INCLUDE_PATH`, `CPLUS_INCLUDE_PATH`, `COMPILER_PATH`, `GCC_EXEC_PREFIX` | Clang, GCC |
+  | `CL`, `_CL_`, `LINK`, `_LINK_` (Windows) | MSVC |
+  | `NASMENV`, `GOEXPERIMENT`, `PERL5OPT`, `PERL5LIB` | NASM, Go, Perl |
+
+  Selections of a tool or an SDK (`CC`, `CMAKE_GENERATOR`, a compiler launcher, `SDKROOT`,
+  `MACOSX_DEPLOYMENT_TARGET`, `GOTOOLCHAIN` and similar) are allowed and recorded;
 - Rust codegen flags that cc-rs passes into every C build it drives: `-C target-feature` (except
   `crt-static`), `code-model`, `relocation-model`, PGO, `force-frame-pointers`, `lto`,
   `stack-protector` and similar, and `-Z branch-protection`.
