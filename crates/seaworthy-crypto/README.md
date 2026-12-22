@@ -120,14 +120,15 @@ keys `SEAWORTHY_TLS_GROUPS`, `SEAWORTHY_TLS_MIN_VERSION`, `SEAWORTHY_TLS_REQUIRE
 
 ## FIPS status of the signature schemes
 
-| Scheme | Approved by the linked 4.3.0 module | On the validated AWS-LC 3 certificate |
-|---|---|---|
-| ML-DSA-87 | yes | no (on AWS-LC 4's, #5595 and #5596, for 4.0.0) |
-| ECDSA P-256/SHA-256 | yes | yes |
-| Ed25519 | yes | yes |
+| Scheme | Approved by the linked 4.3.0 module | On the AWS-LC 3 certificates (#5314, #5298) | On the AWS-LC 4 certificates (#5595, #5596: 4.0.0) |
+|---|---|---|---|
+| ML-DSA-87 | yes | no | yes |
+| ECDSA P-256/SHA-256 | yes | yes | yes |
+| Ed25519 | yes | yes | yes |
 
-`fips_policy::AlgorithmPolicy::CERTIFIED_ONLY` admits only what the AWS-LC 3
-certificates (#5314, #5298) list (it refuses ML-DSA-87); `AlgorithmPolicy::ML_DSA_87_ONLY` admits only the post-quantum
+`fips_policy::AlgorithmPolicy::CERTIFIED_ONLY` admits only algorithms that a CMVP certificate
+valid today lists, which since #5595 and #5596 includes ML-DSA-87. It is about the algorithm, not
+about the linked version, which is not itself on a certificate; `AlgorithmPolicy::ML_DSA_87_ONLY` admits only the post-quantum
 scheme.
 
 ## Caveats

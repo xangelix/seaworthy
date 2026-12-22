@@ -23,8 +23,10 @@
 //! - **which reading of "approved"** applies ([`Posture`]):
 //!   [`Posture::ApprovedInLinkedModule`] (the default) admits what the
 //!   LINKED module's service indicator marks approved;
-//!   [`Posture::CertifiedOnly`] admits only what the validated AWS-LC 3
-//!   certificates list ([`Service::certified`]).
+//!   [`Posture::CertifiedOnly`] admits only ALGORITHMS that a CMVP
+//!   certificate valid today lists ([`Service::certified`]). It is about
+//!   the algorithm: it does not say that the linked module version is
+//!   itself on a certificate, and it is not (below).
 //!
 //! A refusal is [`CryptoError::NotAllowed`] naming the service and why.
 //! Install the policy once, first thing at boot ([`install_policy`]);
@@ -44,13 +46,21 @@
 //!   appears in neither non-approved table. ECDSA P-256 and SHA-2 are
 //!   approved there too. **ML-DSA is NOT on #5314/#5298.**
 //!   <https://csrc.nist.gov/projects/cryptographic-module-validation-program/certificate/5314>
+//! - **CMVP certificates #5595 (dynamic) / #5596 (static)**: "AWS-LC 4
+//!   Cryptographic Module" 4.0.0, Active. Both security policies
+//!   (#5595's v1.5, 2026-11-02; #5596's v1.6, 2026-11-04) list, in Table 5 ("Approved Algorithms"),
+//!   **ML-DSA KeyGen, SigGen and SigVer (FIPS 204) with parameter set
+//!   ML-DSA-87** (pure, external interface, hedged signing: what
+//!   [`crate::mldsa`] runs), EDDSA KeyGen / SigGen / SigVer on ED-25519 and
+//!   ECDSA on P-256; and in Table 14 ("Approved Services") "ML-DSA Key
+//!   Generation" (from the module's or the caller's seed), "ML-DSA
+//!   Signature Generation" and "ML-DSA Signature Verification".
+//!   <https://csrc.nist.gov/projects/cryptographic-module-validation-program/certificate/5595>
+//!   <https://csrc.nist.gov/projects/cryptographic-module-validation-program/certificate/5596>
 //! - **AWS-LC FIPS 4.3.0**, the module this crate LINKS under `fips`
 //!   (the allowlisted `aws-lc-fips-sys` release, 0.14.6;
 //!   [`crate::module`] asserts the version): from the update stream of
-//!   "AWS-LC 4 Cryptographic Module" 4.0.0, which is validated
-//!   (certificates #5595, dynamic, and #5596, static; both list ML-DSA,
-//!   EDDSA and ECDSA). 4.3.0 itself is not on a certificate. Its service
-//!   indicator
+//!   4.0.0, and not itself on a certificate. Its service indicator
 //!   (`crypto/fipsmodule/service_indicator/service_indicator.c`) marks
 //!   Ed25519 sign/verify/keygen AND ML-DSA approved; `aws-lc-rs`'s own FIPS
 //!   tests assert `Approved` for Ed25519.
@@ -59,9 +69,12 @@
 //! ML-DSA-87 included, runs in the 4.3.0 module. The default
 //! posture admits what that module's indicator approves (FedRAMP's module
 //! policy accepts an update stream of a validated module). A deployment
-//! whose contract holds it to the AWS-LC 3 certificates installs
-//! [`AlgorithmPolicy::CERTIFIED_ONLY`], which goes by those two alone and
-//! refuses ML-DSA-87 at every intake point that consults this gate.
+//! that must admit only algorithms on a certificate valid today installs
+//! [`AlgorithmPolicy::CERTIFIED_ONLY`]. Since certificates #5595 and #5596
+//! that includes ML-DSA-87, so it admits every signature scheme the facade
+//! offers today; it stays the gate for one that no certificate lists. (Its
+//! name promises less than it seems to: "certified" is the algorithm, not
+//! the linked version. A clearer name can come with a major version.)
 
 use std::sync::OnceLock;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -77,7 +90,8 @@ pub enum Service {
     /// ECDSA P-256 with SHA-256 (FIPS 186-5).
     EcdsaP256,
     /// ML-DSA-87 (FIPS 204): approved by the linked 4.3.0 module's
-    /// indicator; not on the AWS-LC 3 certificates (see the module docs).
+    /// indicator, and listed on the AWS-LC 4 certificates (see the module
+    /// docs).
     MlDsa87,
     /// HMAC under a key below 112 bits: neither approved nor listed (the
     /// AWS-LC Security Policies' HMAC key length is 112–524288 bits).
@@ -93,6 +107,10 @@ pub enum Module {
     /// AWS-LC 3 Cryptographic Module: VALIDATED, certificates #5314
     /// (static) / #5298 (dynamic). Not the module this crate links.
     AwsLc3,
+    /// AWS-LC 4 Cryptographic Module 4.0.0: VALIDATED, certificates #5595
+    /// (dynamic) / #5596 (static). Not the version this crate links, which
+    /// is a later release of the same branch.
+    AwsLc4,
     /// AWS-LC FIPS 4.3.0: the LINKED module (update stream of 4.0.0,
     /// certificates #5595 and #5596).
     AwsLcFips4,
@@ -104,6 +122,7 @@ impl Module {
     pub const fn name(self) -> &'static str {
         match self {
             Self::AwsLc3 => "AWS-LC 3 Cryptographic Module",
+            Self::AwsLc4 => "AWS-LC 4 Cryptographic Module 4.0.0",
             Self::AwsLcFips4 => "AWS-LC FIPS 4.3.0",
         }
     }
@@ -113,6 +132,7 @@ impl Module {
     pub const fn cmvp_status(self) -> &'static str {
         match self {
             Self::AwsLc3 => "validated, certificates #5314 (static) / #5298 (dynamic)",
+            Self::AwsLc4 => "validated, certificates #5595 (dynamic) / #5596 (static)",
             Self::AwsLcFips4 => {
                 "update stream of 4.0.0 (certificates #5595 and #5596); this version is not itself \
                  on a certificate"
@@ -124,7 +144,7 @@ impl Module {
     #[must_use]
     pub const fn validated(self) -> bool {
         match self {
-            Self::AwsLc3 => true,
+            Self::AwsLc3 | Self::AwsLc4 => true,
             Self::AwsLcFips4 => false,
         }
     }
@@ -159,16 +179,18 @@ impl Service {
     #[must_use]
     pub const fn listed_in(self) -> &'static [Module] {
         match self {
-            Self::Ed25519 | Self::EcdsaP256 => &[Module::AwsLc3, Module::AwsLcFips4],
-            Self::MlDsa87 => &[Module::AwsLcFips4],
+            Self::Ed25519 | Self::EcdsaP256 => {
+                &[Module::AwsLc3, Module::AwsLc4, Module::AwsLcFips4]
+            }
+            Self::MlDsa87 => &[Module::AwsLc4, Module::AwsLcFips4],
             Self::HmacShortKey => &[],
         }
     }
 
-    /// Whether a validated module these records name (AWS-LC 3) lists this
-    /// service as approved: the [`Posture::CertifiedOnly`] reading.
-    /// ML-DSA-87 is not (#5314/#5298 lack it; #5595/#5596 list it, for
-    /// AWS-LC 4.0.0, which these records don't name).
+    /// Whether a module with a certificate valid today (AWS-LC 3, AWS-LC 4
+    /// 4.0.0) lists this service as approved: the
+    /// [`Posture::CertifiedOnly`] reading. A fact about the algorithm, not
+    /// about the linked version.
     #[must_use]
     pub const fn certified(self) -> bool {
         // A slice-pattern walk: `const`, and no index that could panic.
@@ -207,10 +229,11 @@ pub enum Posture {
     /// Admit what the LINKED module's service indicator marks approved
     /// (AWS-LC FIPS 4.3.0, from the update stream of 4.0.0): the default.
     ApprovedInLinkedModule,
-    /// Admit only what the validated AWS-LC 3 certificates list
-    /// (#5314/#5298): refuses ML-DSA-87. For a contract that holds a
-    /// deployment to them; the services still run in the linked
-    /// 4.3.0 module (pinning the 3.x module is a separate build decision).
+    /// Admit only algorithms that a CMVP certificate valid today lists
+    /// (AWS-LC 3, #5314/#5298; AWS-LC 4 4.0.0, #5595/#5596): every signature
+    /// scheme the facade offers, ML-DSA-87 included. The services still run
+    /// in the linked 4.3.0 module, which is not itself on a certificate;
+    /// linking a validated version is a separate build decision.
     CertifiedOnly,
 }
 
@@ -283,9 +306,9 @@ impl AlgorithmPolicy {
         posture: Posture::ApprovedInLinkedModule,
         signatures: SignatureSet::ML_DSA_87_ONLY,
     };
-    /// Only services the validated AWS-LC 3 certificates list (the strict
-    /// posture): refuses ML-DSA-87, so a post-quantum intake point refuses
-    /// to start under it, loudly.
+    /// Only algorithms a CMVP certificate valid today lists (the strict
+    /// posture). It says nothing about the linked version: see
+    /// [`Posture::CertifiedOnly`].
     pub const CERTIFIED_ONLY: Self = Self {
         posture: Posture::CertifiedOnly,
         signatures: SignatureSet::ALL,
@@ -301,7 +324,7 @@ impl AlgorithmPolicy {
         if self.posture == Posture::CertifiedOnly && !service.certified() {
             return Err(CryptoError::NotAllowed {
                 service: service.name(),
-                reason: "not listed on the AWS-LC 3 certificates, #5314 and #5298 (certified-only posture)",
+                reason: "not listed on a CMVP certificate valid today (certified-only posture)",
             });
         }
         if service.is_signature() && !self.signatures.contains(service) {
@@ -460,22 +483,33 @@ mod tests {
         }
     }
 
-    /// "Certified" is its own fact. #5314/#5298 list EdDSA and ECDSA, NOT
-    /// ML-DSA; the linked 4.3.0 is not itself on a certificate.
+    /// "Certified" is its own fact, about the algorithm. #5314/#5298 list
+    /// EdDSA and ECDSA, not ML-DSA; #5595/#5596 (AWS-LC 4 4.0.0) list all
+    /// three. The linked 4.3.0 is not itself on a certificate.
     #[test]
     fn certified_table_matches_the_validated_certificates() {
         assert!(Module::AwsLc3.validated());
+        assert!(Module::AwsLc4.validated());
         assert!(!Module::AwsLcFips4.validated());
+        for service in ALL_SERVICES {
+            assert!(service.certified(), "{service:?} is on #5595 and #5596");
+            assert!(service.listed_in().contains(&Module::AwsLc4));
+        }
         for service in [Service::Ed25519, Service::EcdsaP256] {
-            assert!(service.certified(), "{service:?} is on #5314");
+            assert!(service.listed_in().contains(&Module::AwsLc3));
         }
         assert!(
-            !Service::MlDsa87.certified(),
+            !Service::MlDsa87.listed_in().contains(&Module::AwsLc3),
             "ML-DSA is not on #5314/#5298"
         );
+        // A validated module's status names its certificates; the linked
+        // version's says that it has none of its own.
+        assert!(Module::AwsLc4.cmvp_status().contains("#5595"));
+        assert!(Module::AwsLc4.cmvp_status().contains("#5596"));
         assert!(
-            Service::MlDsa87.approved(),
-            "…but the 4.3.0 indicator approves it"
+            Module::AwsLcFips4
+                .cmvp_status()
+                .contains("not itself on a certificate")
         );
         // Every certified service is also approved by the linked module.
         for service in ALL_SERVICES {
@@ -483,7 +517,6 @@ mod tests {
                 assert!(service.approved(), "{service:?}");
             }
         }
-        assert!(!Module::AwsLcFips4.cmvp_status().is_empty());
         assert_eq!(Module::AwsLcFips4.name(), "AWS-LC FIPS 4.3.0");
     }
 
@@ -524,15 +557,17 @@ mod tests {
     }
 
     #[test]
-    fn certified_only_refuses_ml_dsa_and_names_the_posture() {
+    fn certified_only_admits_what_a_certificate_lists_and_names_the_posture() {
         let policy = AlgorithmPolicy::CERTIFIED_ONLY;
-        let err = policy.admits(Service::MlDsa87).expect_err("not certified");
+        let err = policy
+            .admits(Service::HmacShortKey)
+            .expect_err("on no certificate");
         assert!(
-            matches!(err, CryptoError::NotAllowed { service: "ML-DSA-87", reason }
-                if reason.contains("certified-only")),
+            matches!(err, CryptoError::NotAllowed { service, reason }
+                if service == Service::HmacShortKey.name() && reason.contains("certified-only")),
             "{err}"
         );
-        for passes in [Service::Ed25519, Service::EcdsaP256] {
+        for passes in ALL_SERVICES {
             assert!(policy.admits(passes).is_ok(), "{passes:?}");
         }
     }

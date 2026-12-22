@@ -19,7 +19,8 @@
 //! listed on the validated AWS-LC 3 certificate** (#5314/#5298: EdDSA
 //! KeyGen/SigGen/SigVer on Ed25519 in its approved-algorithm and
 //! approved-service tables); **ML-DSA-87 is not** (the 3.x certificates lack
-//! ML-DSA; the AWS-LC 4 certificates, #5595/#5596, list it, for 4.0.0). [`fips_policy::Posture`] keeps the two facts apart; see the
+//! ML-DSA), **but all three are on the AWS-LC 4 certificates** (#5595/#5596,
+//! for 4.0.0). [`fips_policy::Posture`] keeps the two facts apart; see the
 //! [`ecdsa`], [`ed25519`] and [`mldsa`] module docs.
 //!
 //! **What `fips` means here: only approved services are reachable through

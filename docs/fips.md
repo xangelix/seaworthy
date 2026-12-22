@@ -87,15 +87,18 @@ by the module's service indicator.
 
 ### Signature schemes
 
-| Scheme | Approved by the linked 4.3.0 module | On the validated AWS-LC 3 certificate |
-|---|---|---|
-| ML-DSA-87 | yes | no (on AWS-LC 4's, #5595 and #5596, for 4.0.0) |
-| ECDSA P-256/SHA-256 | yes | yes |
-| Ed25519 | yes | yes |
+| Scheme | Approved by the linked 4.3.0 module | On the AWS-LC 3 certificates (#5314, #5298) | On the AWS-LC 4 certificates (#5595, #5596: 4.0.0) |
+|---|---|---|---|
+| ML-DSA-87 | yes | no | yes |
+| ECDSA P-256/SHA-256 | yes | yes | yes |
+| Ed25519 | yes | yes | yes |
 
-A deployment that must use only what the AWS-LC 3 certificates (#5314, #5298) list installs
-`fips_policy::AlgorithmPolicy::CERTIFIED_ONLY` at boot; intake points then refuse ML-DSA-87. The
-AWS-LC 4 certificates list ML-DSA, for 4.0.0; the policy does not go by them.
+A deployment that must admit only **algorithms** a CMVP certificate valid today lists installs
+`fips_policy::AlgorithmPolicy::CERTIFIED_ONLY` at boot. Since the AWS-LC 4 certificates that is all
+three: both security policies list ML-DSA-87 key generation, signing and verification in Table 5
+(approved algorithms) and Table 14 (approved services). The policy is about the algorithm; it does
+not say that the linked version is itself on a certificate, and it is not. A deployment that must
+not use ML-DSA names its algorithms: `SignatureSet::empty().with(Service::EcdsaP256)`, for example.
 
 FIPS 204 defines no ML-DSA public-key validation, and the module performs none: any 2592 bytes
 are a key it verifies under, including keys under which a signature computed from public data
