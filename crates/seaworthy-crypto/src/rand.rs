@@ -1,5 +1,5 @@
 //! Secure randomness: AWS-LC's `SystemRandom`, i.e. the AWS-LC CTR_DRBG.
-//! Under `fips` it is the AWS-LC FIPS 4.2.0 module's SP 800-90A CTR_DRBG,
+//! Under `fips` it is the AWS-LC FIPS 4.3.0 module's SP 800-90A CTR_DRBG,
 //! seeded inside the module (CPU-jitter entropy, which the 4.x module always
 //! builds in, plus OS entropy), not a direct read of the operating system's
 //! CSPRNG. The first draw of a process runs the jitter source's startup

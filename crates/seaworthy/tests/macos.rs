@@ -1227,7 +1227,7 @@ fn a_fips_product_ships_the_module_s_dylib_in_the_bundle() {
 /// The default module's symbol prefix (`defaults.fips-module` unset: the
 /// newest release on the FIPS allowlist), held to it by
 /// `the_test_prefix_is_the_default_module_s`.
-const PREFIX: &str = "aws_lc_fips_0_14_4_";
+const PREFIX: &str = "aws_lc_fips_0_14_6_";
 
 #[test]
 fn the_test_prefix_is_the_default_module_s() {

@@ -28,10 +28,16 @@
 //! `properties-config` feature, so testcontainers never reads it either.
 
 use std::{
+    collections::BTreeMap,
     path::{Path, PathBuf},
-    sync::atomic::{AtomicBool, Ordering},
+    sync::{
+        Mutex, PoisonError,
+        atomic::{AtomicBool, Ordering},
+    },
     time::Duration,
 };
+
+use bollard::ClientVersion;
 
 /// The skip notice is printed once per process, not once per skipped test.
 /// A runner that gives every test its own process (nextest) prints it once
@@ -47,6 +53,19 @@ pub const PING_TIMEOUT: Duration = Duration::from_secs(15);
 
 /// The bollard client's own request timeout (testcontainers' value).
 const CLIENT_TIMEOUT_SECS: u64 = 120;
+
+/// The oldest Docker API the suites can use: 1.41 (Docker 20.10), the first
+/// with cgroup v2 and a private cgroup namespace per container
+/// ([`crate::systemd`]).
+const OLDEST_API: ClientVersion = ClientVersion {
+    major_version: 1,
+    minor_version: 41,
+};
+
+/// The API version agreed with each daemon this process has talked to, by
+/// [`describe`]'s name of its address (the inner daemon of a Docker in Docker
+/// can speak another version than the outer one).
+static AGREED: Mutex<BTreeMap<String, ClientVersion>> = Mutex::new(BTreeMap::new());
 
 // ---------------------------------------------------------------------------
 // The REQUIRED knob
@@ -237,8 +256,49 @@ pub(crate) fn parse_docker_host(value: &str, tls_verify: bool) -> DaemonAddr {
     }
 }
 
-/// A bollard client for a resolved address.
-fn connect_addr(env: &DockerEnv, addr: &DaemonAddr) -> Result<bollard::Docker, Probe> {
+/// A bollard client for a resolved address, on the newest API version both
+/// sides speak.
+///
+/// bollard sends its version with every request, and a daemon answers 400 to
+/// a version newer than its own ("client version 1.57 is too new"). So the
+/// first client for an address asks the daemon (`GET /version` without a
+/// version, which every daemon answers), and the answer is kept for the ones
+/// after it.
+async fn connect_addr(env: &DockerEnv, addr: &DaemonAddr) -> Result<bollard::Docker, Probe> {
+    let name = describe(addr);
+    let agreed = AGREED
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .get(&name)
+        .copied();
+    if let Some(version) = agreed {
+        return client(env, addr, &version);
+    }
+    let docker = client(env, addr, bollard::API_DEFAULT_VERSION)?
+        .negotiate_version()
+        .await
+        .map_err(|e| classify_error(addr, &e))?;
+    let version = docker.client_version();
+    if version < OLDEST_API {
+        return Err(Probe::Unusable(format!(
+            "{name} speaks Docker API {version} at most, and the container suites need \
+             {OLDEST_API} (Docker 20.10) or newer — upgrade the daemon"
+        )));
+    }
+    AGREED
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .insert(name, version);
+    Ok(docker)
+}
+
+/// A bollard client for a resolved address that sends `version`. No request is
+/// made.
+fn client(
+    env: &DockerEnv,
+    addr: &DaemonAddr,
+    version: &ClientVersion,
+) -> Result<bollard::Docker, Probe> {
     let map_err = |e: bollard::errors::Error| classify_error(addr, &e);
     match addr {
         DaemonAddr::None { tried } => Err(Probe::Absent(absent_reason(tried))),
@@ -248,7 +308,7 @@ fn connect_addr(env: &DockerEnv, addr: &DaemonAddr) -> Result<bollard::Docker, P
         DaemonAddr::Unix(path) => bollard::Docker::connect_with_unix(
             &format!("unix://{}", path.display()),
             CLIENT_TIMEOUT_SECS,
-            bollard::API_DEFAULT_VERSION,
+            version,
         )
         .map_err(map_err),
         DaemonAddr::Tcp { url, tls: true, .. } => {
@@ -265,16 +325,13 @@ fn connect_addr(env: &DockerEnv, addr: &DaemonAddr) -> Result<bollard::Docker, P
                 &cert_path.join("cert.pem"),
                 &cert_path.join("ca.pem"),
                 CLIENT_TIMEOUT_SECS,
-                bollard::API_DEFAULT_VERSION,
+                version,
             )
             .map_err(map_err)
         }
-        DaemonAddr::Tcp { url, .. } => bollard::Docker::connect_with_http(
-            url,
-            CLIENT_TIMEOUT_SECS,
-            bollard::API_DEFAULT_VERSION,
-        )
-        .map_err(map_err),
+        DaemonAddr::Tcp { url, .. } => {
+            bollard::Docker::connect_with_http(url, CLIENT_TIMEOUT_SECS, version).map_err(map_err)
+        }
     }
 }
 
@@ -289,15 +346,19 @@ fn absent_reason(tried: &[PathBuf]) -> String {
 /// A bollard client for the process's daemon — the SAME resolution the
 /// probe and testcontainers use. Panics naming the cause when there is no
 /// usable daemon (callers run after [`docker_or_skip`]).
-pub(crate) fn connect() -> bollard::Docker {
-    try_connect().unwrap_or_else(|reason| panic!("seaworthy-test-support: docker client: {reason}"))
+pub(crate) async fn connect() -> bollard::Docker {
+    try_connect()
+        .await
+        .unwrap_or_else(|reason| panic!("seaworthy-test-support: docker client: {reason}"))
 }
 
 /// [`connect`] without the panic: the cause, for a caller that reports it
 /// (the pull path, [`crate::pull`]).
-pub(crate) fn try_connect() -> Result<bollard::Docker, String> {
+pub(crate) async fn try_connect() -> Result<bollard::Docker, String> {
     let env = DockerEnv::from_process();
-    connect_addr(&env, &resolve(&env)).map_err(|probe| probe.reason().to_string())
+    connect_addr(&env, &resolve(&env))
+        .await
+        .map_err(|probe| probe.reason().to_string())
 }
 
 // ---------------------------------------------------------------------------
@@ -341,20 +402,26 @@ pub async fn docker_available() -> bool {
 
 pub(crate) async fn probe_env(env: &DockerEnv, timeout: Duration) -> Probe {
     let addr = resolve(env);
-    let docker = match connect_addr(env, &addr) {
-        Ok(docker) => docker,
-        Err(probe) => return probe,
+    let ping = async {
+        let docker = match connect_addr(env, &addr).await {
+            Ok(docker) => docker,
+            Err(probe) => return probe,
+        };
+        match docker.ping().await {
+            Ok(_) => Probe::Ready,
+            Err(e) => classify_error(&addr, &e),
+        }
     };
-    match tokio::time::timeout(timeout, docker.ping()).await {
-        Ok(Ok(_)) => Probe::Ready,
-        Ok(Err(e)) => classify_error(&addr, &e),
-        Err(_) => Probe::Unusable(format!(
-            "{} did not answer a ping within {}s — the daemon exists but is wedged or \
-             overloaded (a slow daemon is a misconfiguration, never a skip)",
-            describe(&addr),
-            timeout.as_secs()
-        )),
-    }
+    tokio::time::timeout(timeout, ping)
+        .await
+        .unwrap_or_else(|_| {
+            Probe::Unusable(format!(
+                "{} did not answer a ping within {}s — the daemon exists but is wedged or \
+                 overloaded (a slow daemon is a misconfiguration, never a skip)",
+                describe(&addr),
+                timeout.as_secs()
+            ))
+        })
 }
 
 /// Human name of the address, for messages.
@@ -847,6 +914,225 @@ mod tests {
         assert!(super::parse_docker_host("tcp://[::1]:2375", false).is_loopback_tcp());
         assert!(super::parse_docker_host("tcp://localhost:2375", false).is_loopback_tcp());
         assert!(!super::parse_docker_host("tcp://docker:2375", false).is_loopback_tcp());
+    }
+
+    /// Docker's own answer to a request `/v<version>/…` from a daemon that
+    /// speaks `min` to `max`; `None` when it serves the version.
+    fn refusal(path: &str, min: (usize, usize), max: (usize, usize)) -> Option<String> {
+        let version = path.strip_prefix("/v")?.split('/').next()?;
+        let (major, minor) = version.split_once('.')?;
+        let asked = (major.parse().ok()?, minor.parse().ok()?);
+        if asked > max {
+            Some(format!(
+                "client version {version} is too new. Maximum supported API version is {}.{}",
+                max.0, max.1
+            ))
+        } else if asked < min {
+            Some(format!(
+                "client version {version} is too old. Minimum supported API version is {}.{}, \
+                 please upgrade your client to a newer version",
+                min.0, min.1
+            ))
+        } else {
+            None
+        }
+    }
+
+    /// A stand-in Docker daemon on a unix socket that speaks API `min` to
+    /// `max` and refuses every other version as Docker does. It has one
+    /// image, `present`, and creates and starts any container. Answers the
+    /// environment that names it and the requests it got.
+    fn daemon(
+        tag: &str,
+        min: (usize, usize),
+        max: (usize, usize),
+    ) -> (DockerEnv, std::sync::Arc<std::sync::Mutex<Vec<String>>>) {
+        use tokio::io::{AsyncBufReadExt as _, AsyncReadExt as _, AsyncWriteExt as _};
+
+        let path = scratch(tag).join("docker.sock");
+        let listener = tokio::net::UnixListener::bind(&path).expect("bind");
+        let requests = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+        let seen = requests.clone();
+        tokio::spawn(async move {
+            while let Ok((stream, _)) = listener.accept().await {
+                let seen = seen.clone();
+                tokio::spawn(async move {
+                    let mut stream = tokio::io::BufReader::new(stream);
+                    loop {
+                        let mut line = String::new();
+                        if stream.read_line(&mut line).await.unwrap_or(0) == 0 {
+                            return;
+                        }
+                        let request = line.trim_end().trim_end_matches(" HTTP/1.1").to_string();
+                        let mut length = 0;
+                        loop {
+                            let mut header = String::new();
+                            stream.read_line(&mut header).await.expect("a header");
+                            let header = header.trim_end().to_ascii_lowercase();
+                            if header.is_empty() {
+                                break;
+                            }
+                            if let Some(value) = header.strip_prefix("content-length:") {
+                                length = value.trim().parse().expect("a length");
+                            }
+                        }
+                        let mut body = vec![0; length];
+                        stream.read_exact(&mut body).await.expect("the body");
+                        let path = request.split(' ').nth(1).expect("a path");
+                        let (status, answer) = if let Some(message) = refusal(path, min, max) {
+                            ("400 Bad Request", format!(r#"{{"message":"{message}"}}"#))
+                        } else if path == "/version" {
+                            let version = format!(
+                                r#"{{"ApiVersion":"{}.{}","MinAPIVersion":"{}.{}"}}"#,
+                                max.0, max.1, min.0, min.1
+                            );
+                            ("200 OK", version)
+                        } else if path.ends_with("/_ping") {
+                            ("200 OK", "OK".to_string())
+                        } else if path.contains("/images/present/json") {
+                            ("200 OK", r#"{"Id":"sha256:present"}"#.to_string())
+                        } else if path.contains("/containers/create") {
+                            ("201 Created", r#"{"Id":"c1","Warnings":[]}"#.to_string())
+                        } else if path.ends_with("/containers/c1/start") {
+                            ("204 No Content", String::new())
+                        } else {
+                            (
+                                "404 Not Found",
+                                r#"{"message":"no such thing"}"#.to_string(),
+                            )
+                        };
+                        seen.lock().expect("requests").push(request);
+                        let answer = format!(
+                            "HTTP/1.1 {status}\r\nContent-Type: application/json\r\n\
+                             Content-Length: {}\r\n\r\n{answer}",
+                            answer.len()
+                        );
+                        if stream.write_all(answer.as_bytes()).await.is_err() {
+                            return;
+                        }
+                    }
+                });
+            }
+        });
+        (
+            env_with_host(&format!("unix://{}", path.display())),
+            requests,
+        )
+    }
+
+    async fn client(env: &DockerEnv) -> Result<bollard::Docker, Probe> {
+        super::connect_addr(env, &super::resolve(env)).await
+    }
+
+    /// A daemon older than bollard (GitHub's runners speak at most 1.48) is
+    /// used at its own version: the ping, the look at an image that is
+    /// there, a container's creation and start. It is asked for its version
+    /// once, also by a caller that never probed.
+    #[tokio::test]
+    async fn an_older_daemon_is_used_at_its_own_version() {
+        let (env, requests) = daemon("older", (1, 24), (1, 48));
+        let docker = client(&env).await.expect("a client, without a probe");
+        docker
+            .inspect_image(
+                "present",
+                None::<bollard::query_parameters::InspectImageOptions>,
+            )
+            .await
+            .expect("the image");
+        let created = docker
+            .create_container(
+                None::<bollard::query_parameters::CreateContainerOptions>,
+                bollard::models::ContainerCreateBody {
+                    image: Some("present".to_string()),
+                    ..Default::default()
+                },
+            )
+            .await
+            .expect("created");
+        docker
+            .start_container(
+                &created.id,
+                None::<bollard::query_parameters::StartContainerOptions>,
+            )
+            .await
+            .expect("started");
+        assert_eq!(
+            super::probe_env(&env, Duration::from_secs(5)).await,
+            Probe::Ready
+        );
+        let requests = requests.lock().expect("requests").clone();
+        assert_eq!(
+            requests,
+            [
+                "GET /version",
+                "GET /v1.48/images/present/json",
+                "POST /v1.48/containers/create",
+                "POST /v1.48/containers/c1/start",
+                "GET /v1.48/_ping",
+            ]
+        );
+    }
+
+    /// Two daemons in one process (the outer one and a Docker in Docker's)
+    /// each keep their own version.
+    #[tokio::test]
+    async fn every_daemon_keeps_its_own_version() {
+        let (outer, _) = daemon("outer", (1, 44), (1, 52));
+        let (inner, _) = daemon("inner", (1, 24), (1, 47));
+        for _ in 0..2 {
+            for (env, version) in [(&outer, "1.52"), (&inner, "1.47")] {
+                let docker = client(env).await.expect("a client");
+                assert_eq!(docker.client_version().to_string(), version);
+                docker.ping().await.expect("the ping");
+            }
+        }
+    }
+
+    /// A daemon newer than bollard is spoken to in bollard's version, as
+    /// long as it still serves that one; if it doesn't, the message says
+    /// which side is too old.
+    #[tokio::test]
+    async fn a_newer_daemon_is_used_at_our_version() {
+        let ours = bollard::API_DEFAULT_VERSION;
+        let newer = |by: usize| (ours.major_version, ours.minor_version + by);
+        let (env, _) = daemon("newer", (1, 44), newer(9));
+        let docker = client(&env).await.expect("a client");
+        assert_eq!(docker.client_version(), *ours);
+        assert_eq!(
+            super::probe_env(&env, Duration::from_secs(5)).await,
+            Probe::Ready
+        );
+
+        let (env, _) = daemon("beyond", newer(1), newer(9));
+        let probe = super::probe_env(&env, Duration::from_secs(5)).await;
+        let Probe::Unusable(reason) = &probe else {
+            panic!("a daemon that dropped our version is Unusable, got {probe:?}");
+        };
+        assert!(
+            reason.contains(&format!("client version {ours} is too old")),
+            "{reason}"
+        );
+    }
+
+    /// A daemon older than the suites need is `Unusable`, naming both
+    /// versions and the remedy, never a skip.
+    #[tokio::test]
+    async fn a_daemon_too_old_for_the_suites_says_so() {
+        let (env, _) = daemon("ancient", (1, 12), (1, 40));
+        let probe = super::probe_env(&env, Duration::from_secs(5)).await;
+        let Probe::Unusable(reason) = &probe else {
+            panic!("an ancient daemon is Unusable, got {probe:?}");
+        };
+        assert!(
+            reason.contains("Docker API 1.40 at most")
+                && reason.contains("1.41 (Docker 20.10) or newer")
+                && reason.contains("upgrade the daemon"),
+            "{reason}"
+        );
+        assert!(matches!(
+            decide(&probe, RequiredMode::Auto),
+            Decision::Fail(_)
+        ));
     }
 
     /// The missing-feature guard passes (announcing) outside REQUIRED.

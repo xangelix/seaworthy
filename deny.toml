@@ -43,14 +43,7 @@ unsound = "all"
 # osv-scanner.toml repeats this list for OpenSSF Scorecard
 # (scripts/check-advisory-ignores.sh holds the two to the same IDs).
 unused-ignored-advisory = "deny"
-ignore = [
-  # astral-tokio-tar is unmaintained (no vulnerability). It reaches only the test
-  # suites, through testcontainers 0.28.0 (the latest release) in
-  # seaworthy-test-support; nothing it touches ships. Drop this when
-  # testcontainers moves off it (unused-ignored-advisory then fails) or by
-  # 2027-02-01, whichever comes first.
-  { id = "RUSTSEC-2026-0440", reason = "unmaintained, dev-only via testcontainers 0.28.0 (seaworthy-test-support); review by 2027-02-01" },
-]
+ignore = []
 
 # ---------------------------------------------------------------------------
 # Licenses
@@ -81,6 +74,10 @@ allow = [
     "Zlib",
 ]
 exceptions = [
+    # winx (Windows): Apache-2.0 with LLVM's exception, which only adds
+    # permissions. It reaches the test suites alone, through bollard 0.22's
+    # cap-std (seaworthy-test-support); nothing it touches ships.
+    { crate = "winx", allow = ["Apache-2.0 WITH LLVM-exception"] },
     # The AWS-LC FIPS module carries OpenSSL's original BSD-style license
     # for code AWS-LC inherited from OpenSSL (via BoringSSL). It is a
     # permissive license with an advertising clause, accepted for this crate

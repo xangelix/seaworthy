@@ -42,35 +42,35 @@ seaworthy-updater = { version = "1.0.0", path = "crates/seaworthy-updater" }
 # The lockfile picks the releases, and seaworthy-crypto's FIPS allowlist
 # (crates/seaworthy-crypto/fips-allowlist.txt) decides which a FIPS build may
 # link; scripts/check-fips-lock.sh holds every lockfile to it.
-aws-lc-fips-sys = ">=0.14.2, <0.15"
-aws-lc-rs = { version = ">=1.18.2, <2", default-features = false }
+aws-lc-fips-sys = ">=0.14.6, <0.15"
+aws-lc-rs = { version = ">=1.20.0, <2", default-features = false }
 base64 = "0.23"
-bollard = { version = "0.21.1", default-features = false }
+bollard = { version = "0.22.0", default-features = false }
 bytes = "1.12"
 futures-util = { version = "0.3.34", default-features = false }
 hex = "0.4.3"
-libc = "0.2.191"
+libc = "0.2.192"
 miniz_oxide = "0.9.1"
 object = { version = "0.41.1", default-features = false }
-quick-xml = "0.42.0"
+quick-xml = "0.43.0"
 # The lab's throwaway CA (seaworthy-lab): X.509 encoding only, no crypto
 # backend of its own (every key and signature is seaworthy-crypto's).
 rcgen = { version = "0.14.12", default-features = false }
 reqwest = { version = "0.13.5", default-features = false }
-rustls = { version = "0.23.48", default-features = false }
+rustls = { version = "0.23.49", default-features = false }
 rustls-platform-verifier = "0.7.1"
 serde = { version = "1.0.230", features = ["derive"] }
 serde_json = "1.0.157"
 signal-hook = "0.4.6"
 subtle = "2.6.1"
 tempfile = "3.27"
-testcontainers = { version = "0.28.0", default-features = false }
+testcontainers = { version = "0.29.2", default-features = false }
 thiserror = "2.0.21"
 # The lab CA's validity window (rcgen's date type).
 time = { version = "0.3.55", default-features = false }
-tokio = { version = "1.54", default-features = false }
+tokio = { version = "1.55", default-features = false }
 toml = { version = "1.2.3", default-features = false, features = ["parse", "serde"] }
-tracing = "0.1.44"
+tracing = "0.1.45"
 url = "2.5.9"
 windows-service = "0.8.1"
 windows-sys = "0.101.0"

@@ -120,7 +120,7 @@ mod tests {
 
     /// Every published binding of `id` sits on the topology's address.
     async fn assert_published_on_topology_address(id: &str, expected: &PublishIp) {
-        let docker = crate::docker::connect();
+        let docker = crate::docker::connect().await;
         let inspect = docker
             .inspect_container(
                 id,
@@ -221,7 +221,7 @@ mod tests {
         .await;
 
         let me = Owner::me();
-        let docker = crate::docker::connect();
+        let docker = crate::docker::connect().await;
         let now = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .expect("clock")
@@ -348,6 +348,7 @@ mod tests {
             ..Default::default()
         };
         let created = crate::docker::connect()
+            .await
             .list_containers(Some(options))
             .await
             .expect("list");
@@ -383,7 +384,7 @@ mod tests {
             Ok(_) => panic!("the second fixed-port start must collide"),
             Err(e) => e,
         };
-        let docker = crate::docker::connect();
+        let docker = crate::docker::connect().await;
         let holder_inspect = docker
             .inspect_container(
                 &holder_name,

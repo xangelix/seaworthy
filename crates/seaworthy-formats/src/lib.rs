@@ -275,8 +275,9 @@ impl std::fmt::Display for DigestAlgorithm {
 
 /// The signature algorithm of a [`ReleaseKey`].
 ///
-/// - [`MlDsa87`](Self::MlDsa87): post-quantum; the AWS-LC FIPS 4.2.0 module
-///   approves it (CMVP: in process; not on the AWS-LC 3 certificate).
+/// - [`MlDsa87`](Self::MlDsa87): post-quantum; the AWS-LC FIPS 4.3.0 module
+///   approves it (update stream of 4.0.0, whose certificates, #5595 and
+///   #5596, list it).
 /// - [`EcdsaP256`](Self::EcdsaP256): FIPS-approved today; not post-quantum.
 /// - [`Ed25519`](Self::Ed25519): fast and compact; an approved service in
 ///   the validated AWS-LC 3 certificate (#5314) too.

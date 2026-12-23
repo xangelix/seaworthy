@@ -259,7 +259,7 @@ async fn host_gateway() -> String {
     if let Some(gateway) = GATEWAY.get() {
         return gateway.clone();
     }
-    let docker = crate::docker::connect();
+    let docker = crate::docker::connect().await;
     let network = docker
         .inspect_network(
             "bridge",

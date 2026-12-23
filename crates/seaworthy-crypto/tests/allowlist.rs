@@ -49,79 +49,72 @@ fn the_shipped_allowlist_parses() {
         .iter()
         .map(|m| (m.sys.as_str(), m.module.as_str(), m.branch))
         .collect();
-    assert_eq!(
-        modules,
-        [
-            ("0.14.2", "4.2.0", 4),
-            ("0.14.3", "4.2.0", 4),
-            ("0.14.4", "4.2.0", 4)
-        ]
-    );
+    assert_eq!(modules, [("0.14.6", "4.3.0", 4)]);
     let rs: Vec<(&str, &str)> = list
         .aws_lc_rs
         .iter()
         .map(|r| (r.version.as_str(), r.binds.as_str()))
         .collect();
-    assert_eq!(rs, [("1.18.2", "0.14"), ("1.19.0", "0.14")]);
+    assert_eq!(rs, [("1.20.0", "0.14")]);
     let generated = list.rust();
-    assert!(generated.contains("FipsModule { sys: \"0.14.4\", module: \"4.2.0\", branch: 4 },"));
-    assert!(generated.contains("AwsLcRsRelease { version: \"1.19.0\", binds: \"0.14\" },"));
+    assert!(generated.contains("FipsModule { sys: \"0.14.6\", module: \"4.3.0\", branch: 4 },"));
+    assert!(generated.contains("AwsLcRsRelease { version: \"1.20.0\", binds: \"0.14\" },"));
 }
 
 #[test]
 fn malformed_allowlists_are_refused() {
-    let ok = "module 0.14.4 4.2.0 4\naws-lc-rs 1.19.0 0.14\n";
+    let ok = "module 0.14.6 4.3.0 4\naws-lc-rs 1.20.0 0.14\n";
     assert!(allowlist::parse(ok).is_ok());
     for (text, why) in [
         ("", "empty"),
-        ("module 0.14.4 4.2.0 4\n", "no aws-lc-rs"),
-        ("aws-lc-rs 1.19.0 0.14\n", "no module"),
+        ("module 0.14.6 4.3.0 4\n", "no aws-lc-rs"),
+        ("aws-lc-rs 1.20.0 0.14\n", "no module"),
         (
-            "module 0.14 4.2.0 4\naws-lc-rs 1.19.0 0.14\n",
+            "module 0.14 4.3.0 4\naws-lc-rs 1.20.0 0.14\n",
             "a two-part release",
         ),
         (
-            "module 0.14.04 4.2.0 4\naws-lc-rs 1.19.0 0.14\n",
+            "module 0.14.04 4.3.0 4\naws-lc-rs 1.20.0 0.14\n",
             "a leading zero",
         ),
         (
-            "module 0.14.4 4.2.0 0\naws-lc-rs 1.19.0 0.14\n",
+            "module 0.14.6 4.3.0 0\naws-lc-rs 1.20.0 0.14\n",
             "branch zero",
         ),
         (
-            "module 0.14.4 4.2.0 x\naws-lc-rs 1.19.0 0.14\n",
+            "module 0.14.6 4.3.0 x\naws-lc-rs 1.20.0 0.14\n",
             "a non-numeric branch",
         ),
         (
-            "module 0.14.4 4.2.0 4 extra\naws-lc-rs 1.19.0 0.14\n",
+            "module 0.14.6 4.3.0 4 extra\naws-lc-rs 1.20.0 0.14\n",
             "an extra field",
         ),
         (
-            "module 0.14.4 4.2.0 4 # note\naws-lc-rs 1.19.0 0.14\n",
+            "module 0.14.6 4.3.0 4 # note\naws-lc-rs 1.20.0 0.14\n",
             "a trailing comment",
         ),
         (
-            "modules 0.14.4 4.2.0 4\naws-lc-rs 1.19.0 0.14\n",
+            "modules 0.14.6 4.3.0 4\naws-lc-rs 1.20.0 0.14\n",
             "an unknown kind",
         ),
         (
-            "module 0.14.4 4.2.0 4\nmodule 0.14.4 4.2.0 4\naws-lc-rs 1.19.0 0.14\n",
+            "module 0.14.6 4.3.0 4\nmodule 0.14.6 4.3.0 4\naws-lc-rs 1.20.0 0.14\n",
             "a duplicate",
         ),
         (
-            "module 0.14.4 4.2.0 4\nmodule 0.14.3 4.2.0 4\naws-lc-rs 1.19.0 0.14\n",
+            "module 0.14.6 4.3.0 4\nmodule 0.14.5 4.3.0 4\naws-lc-rs 1.20.0 0.14\n",
             "descending",
         ),
         (
-            "module 0.14.4 4.2.0 4\naws-lc-rs 1.19.0 0.14.2\n",
+            "module 0.14.6 4.3.0 4\naws-lc-rs 1.20.0 0.14.2\n",
             "a release as the series",
         ),
         (
-            "module 0.14.4 4.2.0 4\naws-lc-rs 1.19.0 0.15\n",
+            "module 0.14.6 4.3.0 4\naws-lc-rs 1.20.0 0.15\n",
             "aws-lc-rs binds no module",
         ),
         (
-            "module 0.14.4 4.2.0 4\nmodule 0.15.0 5.0.0 5\naws-lc-rs 1.19.0 0.14\n",
+            "module 0.14.6 4.3.0 4\nmodule 0.15.0 5.0.0 5\naws-lc-rs 1.20.0 0.14\n",
             "a module no aws-lc-rs binds",
         ),
     ] {
@@ -133,12 +126,12 @@ fn malformed_allowlists_are_refused() {
 
 #[test]
 fn the_graph_names_the_releases_the_build_resolved() {
-    let graph = allowlist::graph(&fips_graph("1.19.0", "0.14.4", "aws_lc_fips_0_14_4_crypto"));
-    assert_eq!(graph.aws_lc_rs.iter().collect::<Vec<_>>(), ["1.19.0"]);
-    assert_eq!(graph.fips_sys.iter().collect::<Vec<_>>(), ["0.14.4"]);
+    let graph = allowlist::graph(&fips_graph("1.20.0", "0.14.6", "aws_lc_fips_0_14_6_crypto"));
+    assert_eq!(graph.aws_lc_rs.iter().collect::<Vec<_>>(), ["1.20.0"]);
+    assert_eq!(graph.fips_sys.iter().collect::<Vec<_>>(), ["0.14.6"]);
     assert_eq!(
         graph.bound_libcrypto.iter().collect::<Vec<_>>(),
-        ["aws_lc_fips_0_14_4_crypto"]
+        ["aws_lc_fips_0_14_6_crypto"]
     );
     // Every variable read is a rerun trigger; others are not read.
     assert_eq!(graph.names.len(), 5);
@@ -194,37 +187,47 @@ fn a_fips_build_of_anything_else_is_refused() {
     };
     // An unlisted module release, even of the same module.
     refused(
-        fips_graph("1.19.0", "0.14.5", "aws_lc_fips_0_14_5_crypto"),
+        fips_graph("1.20.0", "0.14.5", "aws_lc_fips_0_14_5_crypto"),
         "aws-lc-fips-sys 0.14.5 is not on the FIPS allowlist",
     );
     refused(
-        fips_graph("1.19.0", "0.14.1", "aws_lc_fips_0_14_1_crypto"),
-        "aws-lc-fips-sys 0.14.1 is not on the FIPS allowlist",
+        fips_graph("1.20.0", "0.14.7", "aws_lc_fips_0_14_7_crypto"),
+        "aws-lc-fips-sys 0.14.7 is not on the FIPS allowlist",
+    );
+    // The module the list held before: a FIPS build moves with the list.
+    refused(
+        fips_graph("1.19.0", "0.14.4", "aws_lc_fips_0_14_4_crypto"),
+        "aws-lc-fips-sys 0.14.4 is not on the FIPS allowlist",
+    );
+    // AWS-LC 5, should `aws-lc-fips-sys` move to it.
+    refused(
+        fips_graph("1.21.0", "0.15.0", "aws_lc_fips_0_15_0_crypto"),
+        "aws-lc-fips-sys 0.15.0 is not on the FIPS allowlist",
     );
     // aws-lc-rs binding another series than the crate depends on (a future
     // aws-lc-rs over aws-lc-fips-sys 0.15 next to this crate's 0.14).
     refused(
-        fips_graph("1.20.0", "0.14.4", "aws_lc_fips_0_15_0_crypto"),
+        fips_graph("1.21.0", "0.14.6", "aws_lc_fips_0_15_0_crypto"),
         "binds",
     );
     // aws-lc-rs binding the NON-FIPS library.
     refused(
-        fips_graph("1.19.0", "0.14.4", "aws_lc_0_47_0_crypto"),
+        fips_graph("1.20.0", "0.14.6", "aws_lc_0_48_0_crypto"),
         "binds",
     );
     // No module at all, or two.
     refused(
         vars(&[(
-            "DEP_AWS_LC_RS_1_19_0_SYS_LIBCRYPTO",
-            "aws_lc_fips_0_14_4_crypto",
+            "DEP_AWS_LC_RS_1_20_0_SYS_LIBCRYPTO",
+            "aws_lc_fips_0_14_6_crypto",
         )]),
         "0 aws-lc-fips-sys releases",
     );
-    let mut two = fips_graph("1.19.0", "0.14.4", "aws_lc_fips_0_14_4_crypto");
-    two.extend(vars(&[("DEP_AWS_LC_FIPS_0_14_3_INCLUDE", "/i")]));
+    let mut two = fips_graph("1.20.0", "0.14.6", "aws_lc_fips_0_14_6_crypto");
+    two.extend(vars(&[("DEP_AWS_LC_FIPS_0_14_5_INCLUDE", "/i")]));
     refused(two, "2 aws-lc-fips-sys releases");
     // Two aws-lc-rs releases.
-    let mut two = fips_graph("1.19.0", "0.14.4", "aws_lc_fips_0_14_4_crypto");
+    let mut two = fips_graph("1.20.0", "0.14.6", "aws_lc_fips_0_14_6_crypto");
     two.extend(vars(&[("DEP_AWS_LC_RS_1_18_2_SYS_INCLUDE", "/i")]));
     refused(two, "2 aws-lc-rs releases");
 }
@@ -232,14 +235,14 @@ fn a_fips_build_of_anything_else_is_refused() {
 #[test]
 fn an_unlisted_aws_lc_rs_over_a_listed_module_is_reported_not_refused() {
     let list = list();
-    let graph = allowlist::graph(&fips_graph("1.19.1", "0.14.4", "aws_lc_fips_0_14_4_crypto"));
+    let graph = allowlist::graph(&fips_graph("1.20.1", "0.14.6", "aws_lc_fips_0_14_6_crypto"));
     let verdict = allowlist::evaluate(&list, &graph, true);
     assert_eq!(verdict.errors, Vec::<String>::new());
     assert!(
         verdict
             .warnings
             .iter()
-            .any(|w| w.contains("aws-lc-rs 1.19.1 is not on")),
+            .any(|w| w.contains("aws-lc-rs 1.20.1 is not on")),
         "{:?}",
         verdict.warnings
     );
@@ -249,12 +252,12 @@ fn an_unlisted_aws_lc_rs_over_a_listed_module_is_reported_not_refused() {
 fn a_non_fips_build_reads_aws_lc_rs_only() {
     let list = list();
     let graph = allowlist::graph(&vars(&[(
-        "DEP_AWS_LC_RS_1_19_0_SYS_LIBCRYPTO",
-        "aws_lc_0_47_0_crypto",
+        "DEP_AWS_LC_RS_1_20_0_SYS_LIBCRYPTO",
+        "aws_lc_0_48_0_crypto",
     )]));
     let verdict = allowlist::evaluate(&list, &graph, false);
     assert_eq!(verdict.errors, Vec::<String>::new());
-    assert_eq!(verdict.aws_lc_rs, "1.19.0");
+    assert_eq!(verdict.aws_lc_rs, "1.20.0");
     assert_eq!(verdict.fips_sys, "");
     // Nothing to read is not an error without `fips`.
     let verdict = allowlist::evaluate(&list, &allowlist::Graph::default(), false);

@@ -13,11 +13,11 @@
 //! **The build graph.** Cargo hands the build script of a package that
 //! depends directly on a `links` crate that crate's metadata, as
 //! `DEP_<links>_<key>` variables, and both AWS-LC crates name their release
-//! in their `links` key: `aws-lc-fips-sys` 0.14.4 is
-//! `aws_lc_fips_0_14_4` (`DEP_AWS_LC_FIPS_0_14_4_INCLUDE`, …), `aws-lc-rs`
-//! 1.19.0 is `aws_lc_rs_1_19_0_sys` (`DEP_AWS_LC_RS_1_19_0_SYS_INCLUDE`, …).
+//! in their `links` key: `aws-lc-fips-sys` 0.14.6 is
+//! `aws_lc_fips_0_14_6` (`DEP_AWS_LC_FIPS_0_14_6_INCLUDE`, …), `aws-lc-rs`
+//! 1.20.0 is `aws_lc_rs_1_20_0_sys` (`DEP_AWS_LC_RS_1_20_0_SYS_INCLUDE`, …).
 //! `aws-lc-rs` re-exports the metadata of the sys crate it selected, so its
-//! `LIBCRYPTO` names the library it binds (`aws_lc_fips_0_14_4_crypto`
+//! `LIBCRYPTO` names the library it binds (`aws_lc_fips_0_14_6_crypto`
 //! under `fips`). [`graph`] reads the releases this build resolved;
 //! [`evaluate`] holds a FIPS build to the allowlist: one `aws-lc-fips-sys`
 //! release, on the list, and `aws-lc-rs` binding exactly that release (a
@@ -34,9 +34,9 @@ pub(crate) const FILE: &str = "fips-allowlist.txt";
 /// builds.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct ModuleEntry {
-    /// The `aws-lc-fips-sys` release (`0.14.4`).
+    /// The `aws-lc-fips-sys` release (`0.14.6`).
     pub(crate) sys: String,
-    /// The AWS-LC FIPS module version it builds (`4.2.0`).
+    /// The AWS-LC FIPS module version it builds (`4.3.0`).
     pub(crate) module: String,
     /// The module's branch (`aws_lc_rs::fips_version()`, `4`).
     pub(crate) branch: u32,
@@ -46,7 +46,7 @@ pub(crate) struct ModuleEntry {
 /// binds.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct RsEntry {
-    /// The `aws-lc-rs` release (`1.19.0`).
+    /// The `aws-lc-rs` release (`1.20.0`).
     pub(crate) version: String,
     /// The `aws-lc-fips-sys` series it binds (`0.14`: `^0.14.x`).
     pub(crate) binds: String,
@@ -206,7 +206,7 @@ impl Allowlist {
         self.aws_lc_rs.iter().find(|rs| rs.version == version)
     }
 
-    /// `0.14.2 (AWS-LC FIPS 4.2.0), …`: the list, for messages.
+    /// `0.14.6 (AWS-LC FIPS 4.3.0)`: the list, for messages.
     pub(crate) fn describe_modules(&self) -> String {
         self.modules
             .iter()
@@ -252,7 +252,7 @@ pub(crate) struct Graph {
     /// `aws-lc-rs` releases (`DEP_AWS_LC_RS_<x>_<y>_<z>_SYS_*`).
     pub(crate) aws_lc_rs: BTreeSet<String>,
     /// The library `aws-lc-rs` binds (its re-exported `LIBCRYPTO`:
-    /// `aws_lc_fips_0_14_4_crypto` under `fips`).
+    /// `aws_lc_fips_0_14_6_crypto` under `fips`).
     pub(crate) bound_libcrypto: BTreeSet<String>,
     /// `aws-lc-fips-sys` releases this crate depends on directly
     /// (`DEP_AWS_LC_FIPS_<x>_<y>_<z>_*`).

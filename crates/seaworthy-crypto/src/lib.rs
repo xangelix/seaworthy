@@ -6,20 +6,21 @@
 //! client configuration ([`tls`]).
 //!
 //! **The module.** Under the `fips` feature every operation runs in the
-//! AWS-LC FIPS 4.2.0 module (CMVP: in process, Comment Resolution; its
-//! validated predecessor is AWS-LC 3, certificate #5314), built from source
+//! AWS-LC FIPS 4.3.0 module (update stream of 4.0.0, certificates #5595 and
+//! #5596; [`module::CMVP_STATUS`]), built from source
 //! by `aws-lc-fips-sys` behind `aws-lc-rs`. The manifest accepts a range of
-//! both; the FIPS allowlist (`fips-allowlist.txt`: `aws-lc-fips-sys` 0.14.2,
-//! 0.14.3 and 0.14.4, each building AWS-LC FIPS 4.2.0) decides which releases
+//! both; the FIPS allowlist (`fips-allowlist.txt`: `aws-lc-fips-sys` 0.14.6,
+//! which builds AWS-LC FIPS 4.3.0, and `aws-lc-rs` 1.20.0) decides which releases
 //! a FIPS build may link, at build time, at startup and in CI ([`module`]).
 //!
 //! FIPS status of the three signature schemes (sourced from the CMVP record,
-//! see [`fips_policy`]): the linked 4.2.0 module's service indicator
+//! see [`fips_policy`]): the linked 4.3.0 module's service indicator
 //! approves all three. **Ed25519 (EdDSA) and ECDSA P-256/SHA-256 are also
 //! listed on the validated AWS-LC 3 certificate** (#5314/#5298: EdDSA
 //! KeyGen/SigGen/SigVer on Ed25519 in its approved-algorithm and
 //! approved-service tables); **ML-DSA-87 is not** (the 3.x certificates lack
-//! ML-DSA). [`fips_policy::Posture`] keeps the two facts apart; see the
+//! ML-DSA), **but all three are on the AWS-LC 4 certificates** (#5595/#5596,
+//! for 4.0.0). [`fips_policy::Posture`] keeps the two facts apart; see the
 //! [`ecdsa`], [`ed25519`] and [`mldsa`] module docs.
 //!
 //! **What `fips` means here: only approved services are reachable through
@@ -34,7 +35,7 @@
 //!
 //! **No cryptographic primitives are implemented in this crate.** Everything
 //! delegates to [AWS-LC](https://github.com/aws/aws-lc) via `aws-lc-rs`;
-//! with the `fips` feature, the AWS-LC FIPS 4.2.0 module
+//! with the `fips` feature, the AWS-LC FIPS 4.3.0 module
 //! (`aws-lc-fips-sys`). That has three payoffs:
 //!
 //! - **One switch.** The `fips` feature lives here and only here.

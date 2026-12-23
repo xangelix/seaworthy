@@ -19,14 +19,21 @@
 # prefix passes the binary check, the build-environment knobs it reads are
 # reviewed, and the module's CMVP status is recorded.
 #
+# One module version at a time: the list moves to a newer one as a whole, so
+# every statement about "the linked module" has one meaning, and a FIPS build
+# moves its aws-lc-fips-sys and aws-lc-rs in the same step.
+#
+# Only the 4.x series joins (aws-lc-fips-sys 0.14) until NIST lists AWS-LC 5:
+# the maintainer's decision of December 22, 2026. AWS expects aws-lc-fips-sys
+# to move to AWS-LC 5 in the first quarter of 2027, possibly before that
+# module's validation completes
+# (https://github.com/aws/aws-lc-rs/issues/1394).
+#
 # Format: one entry per line, fields separated by spaces, in ascending order;
 # a line starting with `#` is a comment.
 #   module     <aws-lc-fips-sys release>  <AWS-LC FIPS module>  <module branch>
 #   aws-lc-rs  <aws-lc-rs release>        <aws-lc-fips-sys series it binds>
 
-module 0.14.2 4.2.0 4
-module 0.14.3 4.2.0 4
-module 0.14.4 4.2.0 4
+module 0.14.6 4.3.0 4
 
-aws-lc-rs 1.18.2 0.14
-aws-lc-rs 1.19.0 0.14
+aws-lc-rs 1.20.0 0.14

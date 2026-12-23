@@ -3,12 +3,12 @@
 //!
 //! **The module.** Under the `fips` feature this crate links an AWS-LC FIPS
 //! module, built from source by `aws-lc-fips-sys` behind `aws-lc-rs`. The
-//! manifest accepts a range of both crates (`aws-lc-fips-sys >=0.14.2,
-//! <0.15`, `aws-lc-rs >=1.18.2, <2`), so libraries in one graph need not
+//! manifest accepts a range of both crates (`aws-lc-fips-sys >=0.14.6,
+//! <0.15`, `aws-lc-rs >=1.20.0, <2`), so libraries in one graph need not
 //! move together; the application's lockfile picks the releases, and the
 //! **allowlist** ([`FIPS_MODULES`], [`AWS_LC_RS_RELEASES`], generated from
 //! `fips-allowlist.txt`) decides which of them a FIPS build may link. Every
-//! listed module is AWS-LC FIPS 4.2.0; CMVP status: [`CMVP_STATUS`].
+//! listed module is AWS-LC FIPS 4.3.0; CMVP status: [`CMVP_STATUS`].
 //!
 //! Anything not on the list is refused, at each point:
 //!
@@ -60,11 +60,11 @@ use crate::CryptoError;
 /// (`aws_lc_rs::fips_version()`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct FipsModule {
-    /// The `aws-lc-fips-sys` release (`0.14.4`): it prefixes every module
-    /// symbol (`aws_lc_fips_0_14_4_`) and names the module's libraries off
-    /// Linux (`aws_lc_fips_0_14_4_crypto.dll`).
+    /// The `aws-lc-fips-sys` release (`0.14.6`): it prefixes every module
+    /// symbol (`aws_lc_fips_0_14_6_`) and names the module's libraries off
+    /// Linux (`aws_lc_fips_0_14_6_crypto.dll`).
     pub sys: &'static str,
-    /// The AWS-LC FIPS module release it builds (`4.2.0`).
+    /// The AWS-LC FIPS module release it builds (`4.3.0`).
     pub module: &'static str,
     /// The module's branch (`4`).
     pub branch: u32,
@@ -83,7 +83,7 @@ impl FipsModule {
 /// series it binds (`0.14`: it asks for `^0.14.x`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct AwsLcRsRelease {
-    /// The release (`1.19.0`).
+    /// The release (`1.20.0`).
     pub version: &'static str,
     /// The `aws-lc-fips-sys` series it binds (`0.14`).
     pub binds: &'static str,
@@ -111,7 +111,7 @@ pub fn aws_lc_rs_release(version: &str) -> Option<AwsLcRsRelease> {
         .find(|r| r.version == version)
 }
 
-/// `0.14.2 (AWS-LC FIPS 4.2.0), …`: the allowlisted modules, for messages.
+/// `0.14.6 (AWS-LC FIPS 4.3.0)`: the allowlisted modules, for messages.
 #[must_use]
 pub fn describe_allowlist() -> String {
     FIPS_MODULES
@@ -136,19 +136,21 @@ pub const LINKED_FIPS_SYS: Option<&str> = if LINKED_FIPS_SYS_STAMP.is_empty() {
     Some(LINKED_FIPS_SYS_STAMP)
 };
 
-/// The module's CMVP status, the one wording docs and evidence use (the
-/// design assumes 4.2.0 will be validated; say "validated" only once the
-/// certificate issues and names 4.2.0). It covers every allowlisted module:
-/// a test holds each listed module version to it.
-pub const CMVP_STATUS: &str = "AWS-LC FIPS 4.2.0 module (CMVP: in process, Comment Resolution; its \
-                               validated predecessor is AWS-LC 3, certificate #5314)";
+/// The module's CMVP status, the one wording docs and evidence use. NIST
+/// validated AWS-LC FIPS 4.0.0 (certificates #5595, dynamic, and #5596,
+/// static); the linked version is a later release of the same branch, so
+/// never call it, or a build of it, "validated". It covers every
+/// allowlisted module: a test holds each listed module version to it.
+pub const CMVP_STATUS: &str = "AWS-LC FIPS 4.3.0 module, from the update stream of the version NIST \
+                               validated (4.0.0, certificates #5595 and #5596); this version is \
+                               not itself on a certificate";
 /// How many bytes [`startup_self_check`] draws from the module DRBG.
 pub const SELF_CHECK_RNG_BYTES: usize = 32;
 
 /// What this process actually links.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct LinkedModule {
-    /// The AWS-LC version string's version token (`"4.2.0"` under `fips`),
+    /// The AWS-LC version string's version token (`"4.3.0"` under `fips`),
     /// read at runtime.
     pub version: String,
     /// Whether this build enables `seaworthy-crypto/fips`.
@@ -170,7 +172,7 @@ pub struct LinkedModule {
 }
 
 impl LinkedModule {
-    /// `"AWS-LC FIPS 4.2.0"`, or `"AWS-LC <version> (non-FIPS)"`.
+    /// `"AWS-LC FIPS 4.3.0"`, or `"AWS-LC <version> (non-FIPS)"`.
     #[must_use]
     pub fn describe(&self) -> String {
         if self.fips_build && self.fips_mode {
@@ -181,7 +183,7 @@ impl LinkedModule {
     }
 
     /// [`describe`](Self::describe) with the crates that built it:
-    /// `"AWS-LC FIPS 4.2.0 (aws-lc-fips-sys 0.14.4, aws-lc-rs 1.19.0)"`.
+    /// `"AWS-LC FIPS 4.3.0 (aws-lc-fips-sys 0.14.6, aws-lc-rs 1.20.0)"`.
     #[must_use]
     pub fn identity(&self) -> String {
         match &self.fips_sys {

@@ -12,8 +12,8 @@ categories = ["cryptography"]
 
 [features]
 # The one FIPS switch of the crate family. It forwards to `aws-lc-rs/fips`:
-# the AWS-LC FIPS 4.2.0 module backend (CMVP: in process, Comment
-# Resolution; its validated predecessor is AWS-LC 3, certificate #5314),
+# the AWS-LC FIPS 4.3.0 module backend (update stream of 4.0.0,
+# certificates #5595 and #5596),
 # built from source by `aws-lc-fips-sys` (enabled here too, so the build
 # script can read and check the release the build links). Applications
 # enable it; libraries never set it.
@@ -27,7 +27,7 @@ categories = ["cryptography"]
 fips = ["aws-lc-rs/fips", "dep:aws-lc-fips-sys", "rustls/fips"]
 
 [dependencies]
-# A RANGE in the workspace manifest (`>=1.18.2, <2`), as for
+# A RANGE in the workspace manifest (`>=1.20.0, <2`), as for
 # aws-lc-fips-sys: a library that pinned exactly would force every library
 # in a graph to move in lockstep. The application's lockfile picks the
 # release; the FIPS allowlist (`fips-allowlist.txt`) decides what a FIPS
@@ -38,8 +38,8 @@ fips = ["aws-lc-rs/fips", "dep:aws-lc-fips-sys", "rustls/fips"]
 aws-lc-rs = { workspace = true, features = ["aws-lc-sys"] }
 # The FIPS module's sys crate, a DIRECT optional dependency so the build
 # script receives its metadata (the release it links, checked against the
-# allowlist), its range (`>=0.14.2, <0.15`, the series aws-lc-rs 1.18.2 and
-# 1.19.0 bind) binds the resolution to one 0.14 release, and
+# allowlist), its range (`>=0.14.6, <0.15`, the series aws-lc-rs 1.20.0
+# binds) binds the resolution to one 0.14 release, and
 # `module::compiled_branch()` can read its build-time branch. Enabled by
 # `fips` only.
 aws-lc-fips-sys = { workspace = true, optional = true }

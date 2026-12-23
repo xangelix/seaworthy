@@ -4,11 +4,13 @@
 //! signature schemes:
 //!
 //! - **ML-DSA-87** (this module): post-quantum. **FIPS status:** under
-//!   `seaworthy-crypto/fips` it runs in the AWS-LC FIPS 4.2.0 module (CMVP:
-//!   in process, Comment Resolution), whose service indicator approves it;
-//!   it is NOT on the validated AWS-LC 3 certificate (#5314/#5298 lack
-//!   ML-DSA), so `fips_policy::Posture::CertifiedOnly` refuses it.
-//! - **ECDSA P-256/SHA-256** ([`crate::ecdsa`]): approved by the 4.2.0
+//!   `seaworthy-crypto/fips` it runs in the AWS-LC FIPS 4.3.0 module (update
+//!   stream of 4.0.0, certificates #5595 and #5596), whose service indicator
+//!   approves it. Those certificates list ML-DSA-87 (FIPS 204 key
+//!   generation, signing and verification), so
+//!   `fips_policy::Posture::CertifiedOnly` admits it; the AWS-LC 3
+//!   certificates (#5314/#5298) lack ML-DSA.
+//! - **ECDSA P-256/SHA-256** ([`crate::ecdsa`]): approved by the 4.3.0
 //!   module AND on the validated AWS-LC 3 certificate; not post-quantum.
 //! - **Ed25519** ([`crate::ed25519`]): the fast/compact classical option,
 //!   an approved service (EdDSA, FIPS 186-5), on the validated AWS-LC 3

@@ -1,4 +1,4 @@
-//! Digests, from AWS-LC (the AWS-LC FIPS 4.2.0 module under `fips`).
+//! Digests, from AWS-LC (the AWS-LC FIPS 4.3.0 module under `fips`).
 //! One-shot by design, plus the streaming [`Sha256`]/[`Sha512`] contexts for
 //! callers hashing data in flight (the publisher hashes objects while
 //! streaming them; the update helper verifies downloaded artifacts in

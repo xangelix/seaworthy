@@ -23,11 +23,11 @@ plus `ct_eq` (constant-time compare), `is_fips()`, `tls_provider()` and
 `install_default_tls_provider()` at the crate root.
 
 **No primitives are implemented here.** Everything delegates to AWS-LC. With the `fips`
-feature that is the AWS-LC FIPS 4.2.0 module (CMVP: in process, Comment Resolution; its
-validated predecessor is AWS-LC 3, certificate #5314). The manifest accepts a range of
-`aws-lc-fips-sys` (`>=0.14.2, <0.15`) and `aws-lc-rs` (`>=1.18.2, <2`), so libraries in one
+feature that is the AWS-LC FIPS 4.3.0 module (update stream of 4.0.0, certificates #5595 and
+#5596; this version is not itself on a certificate). The manifest accepts a range of
+`aws-lc-fips-sys` (`>=0.14.6, <0.15`) and `aws-lc-rs` (`>=1.20.0, <2`), so libraries in one
 graph need not move together; the FIPS allowlist, `fips-allowlist.txt` (`aws-lc-fips-sys`
-0.14.2, 0.14.3 and 0.14.4, each building AWS-LC FIPS 4.2.0), decides which releases a FIPS
+0.14.6, which builds AWS-LC FIPS 4.3.0, and `aws-lc-rs` 1.20.0), decides which releases a FIPS
 build may link. Pin the releases in your application's `Cargo.lock`.
 
 ## The rules
@@ -108,7 +108,7 @@ let _builder = seaworthy_crypto::tls::client_config_builder()?;
 
 | Feature | Effect |
 |---|---|
-| `fips` | Links the AWS-LC FIPS 4.2.0 module (built from source: needs a C toolchain, CMake, Go and Perl; see [docs/fips.md](https://github.com/xangelix/seaworthy/blob/main/docs/fips.md)) and enables `rustls/fips`, so only FIPS-approved TLS suites and groups exist |
+| `fips` | Links the AWS-LC FIPS 4.3.0 module (built from source: needs a C toolchain, CMake, Go and Perl; see [docs/fips.md](https://github.com/xangelix/seaworthy/blob/main/docs/fips.md)) and enables `rustls/fips`, so only FIPS-approved TLS suites and groups exist |
 
 ## TLS policy
 
@@ -120,14 +120,15 @@ keys `SEAWORTHY_TLS_GROUPS`, `SEAWORTHY_TLS_MIN_VERSION`, `SEAWORTHY_TLS_REQUIRE
 
 ## FIPS status of the signature schemes
 
-| Scheme | Approved by the linked 4.2.0 module | On the validated AWS-LC 3 certificate |
-|---|---|---|
-| ML-DSA-87 | yes | no |
-| ECDSA P-256/SHA-256 | yes | yes |
-| Ed25519 | yes | yes |
+| Scheme | Approved by the linked 4.3.0 module | On the AWS-LC 3 certificates (#5314, #5298) | On the AWS-LC 4 certificates (#5595, #5596: 4.0.0) |
+|---|---|---|---|
+| ML-DSA-87 | yes | no | yes |
+| ECDSA P-256/SHA-256 | yes | yes | yes |
+| Ed25519 | yes | yes | yes |
 
-`fips_policy::AlgorithmPolicy::CERTIFIED_ONLY` admits only what a validated certificate lists
-today (it refuses ML-DSA-87); `AlgorithmPolicy::ML_DSA_87_ONLY` admits only the post-quantum
+`fips_policy::AlgorithmPolicy::CERTIFIED_ONLY` admits only algorithms that a CMVP certificate
+valid today lists, which since #5595 and #5596 includes ML-DSA-87. It is about the algorithm, not
+about the linked version, which is not itself on a certificate; `AlgorithmPolicy::ML_DSA_87_ONLY` admits only the post-quantum
 scheme.
 
 ## Caveats

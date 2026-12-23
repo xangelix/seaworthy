@@ -288,8 +288,14 @@ struct Daemon;
 
 impl ImageStore for Daemon {
     async fn is_present(&self, reference: &str) -> Result<bool, String> {
-        let docker = crate::docker::try_connect()?;
-        match docker.inspect_image(reference).await {
+        let docker = crate::docker::try_connect().await?;
+        match docker
+            .inspect_image(
+                reference,
+                None::<bollard::query_parameters::InspectImageOptions>,
+            )
+            .await
+        {
             Ok(_) => Ok(true),
             Err(bollard::errors::Error::DockerResponseServerError {
                 status_code: 404, ..
