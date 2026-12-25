@@ -1,4 +1,4 @@
-//! `[[product.<id>.file-types]]`: every rule refusing what it should, and
+//! `[[product.<id>.file-types]]` and `desktop.folder-verbs`: every rule refusing what it should, and
 //! what each platform installs. Linux: the shared-mime-info package, the
 //! document icons, the menu entry's `MimeType` and `Exec` (the default
 //! verb, `-- %f`), the KDE service menus (golden files; shared-mime-info's
@@ -155,6 +155,142 @@ fn refused(products: &str, mentions: &str) {
 fn edit(from: &str, to: &str) -> String {
     assert!(TROVE.contains(from), "{from:?} not in the fixture");
     TROVE.replacen(from, to, 1)
+}
+
+/// The fixture with folder verbs: one of its own, and the archive's extra
+/// verb offered on folders too.
+fn with_folder_verbs() -> String {
+    edit(
+        "categories = [\"Utility\"]\n",
+        r#"categories = ["Utility"]
+folder-verbs = [
+    { id = "pack", label = "Pack with Trove", arguments = ["--pack", "--", "{path}"] },
+    { id = "extract", label = "Extract here", arguments = ["--extract", "--", "{path}"] },
+]
+"#,
+    )
+}
+
+/// Every rule of `desktop.folder-verbs`.
+#[test]
+fn folder_verbs_are_validated() {
+    let products = with_folder_verbs();
+    Config::parse(&format!("{DEFAULTS}{products}")).unwrap();
+    let pack = "{ id = \"pack\", label = \"Pack with Trove\", arguments = [\"--pack\", \"--\", \"{path}\"] }";
+    assert!(products.contains(pack));
+    let verb = |id: &str, label: &str, rest: &str| {
+        products.replace(
+            pack,
+            &format!("{{ id = \"{id}\", label = \"{label}\", {rest} }}"),
+        )
+    };
+    let path = "arguments = [\"--\", \"{path}\"]";
+    for (products, wanted) in [
+        (
+            verb("pack", "Pack", &format!("default = true, {path}")),
+            "pack: a folder verb is never the default",
+        ),
+        (verb("Pack", "Pack", path), "\"Pack\" must be an id"),
+        (
+            verb("extract", "Extract here", path),
+            "extract: a file type's verb of that id says otherwise",
+        ),
+        (verb("pack", "Pack; rm", path), "pack's label"),
+        (
+            verb("pack", "Pack", "arguments = [\"{path}\"]"),
+            "must end with \"--\", \"{path}\"",
+        ),
+        (products.replace(pack, &[pack; 8].join(", ")), "at most 8"),
+        (
+            products.replace(pack, &format!("{pack}, {pack}")),
+            "\"pack\" must be an id of [a-z][a-z0-9-]*, at most 32 bytes, each once",
+        ),
+    ] {
+        refused(&products, wanted);
+        refused(&products, "product.trove.desktop.folder-verbs: ");
+    }
+    // A product with no installer that registers them.
+    refused(
+        r#"
+[product.trove]
+display-name = "Acme Trove"
+description = "Packs and unpacks Trove archives."
+kind = "desktop"
+launcher = "trove"
+executable = "trove"
+core = "trove_core"
+outputs = ["tar"]
+updates.default = "off"
+
+[product.trove.desktop]
+folder-verbs = [{ id = "pack", label = "Pack", arguments = ["--", "{path}"] }]
+"#,
+        "only an msi output or a Linux package",
+    );
+}
+
+/// Linux: a KDE service menu per folder verb, in the menu itself; one that
+/// a file type has too is one menu for both.
+#[test]
+fn linux_registers_the_folder_verbs() {
+    let (_project, config) = project(&with_folder_verbs());
+    let out = tempfile::tempdir().unwrap();
+    let package = linux_package(&config, out.path());
+    let menus = "/usr/share/kio/servicemenus";
+    let pack = generated(&package, &format!("{menus}/acme-trove-pack.desktop"));
+    golden("file-types/acme-trove-pack.desktop", pack);
+    let extract = generated(&package, &format!("{menus}/acme-trove-extract.desktop"));
+    assert!(
+        extract.contains("\nMimeType=application/x-acme-trove;inode/directory;\n"),
+        "{extract}"
+    );
+    // Nothing opens folders with the program unless `mime-types` says so.
+    let entry = generated(&package, "/usr/share/applications/acme-trove.desktop");
+    assert!(!entry.contains("inode/directory"), "{entry}");
+}
+
+/// Windows: each folder verb on folders, drives and an open folder's
+/// background, under a key of the product's own, and nothing's default.
+/// Where the path may be a drive's, its backslash never meets the quote.
+#[test]
+fn windows_registers_the_folder_verbs() {
+    let (_project, config) = project(&with_folder_verbs());
+    let out = tempfile::tempdir().unwrap();
+    let layouts = program_layouts(&config, "trove", out.path(), true);
+    let windows = layouts.iter().find(|l| l.triple == WINDOWS).unwrap();
+    let wxs = seaworthy::wix::wxs(&config, "trove", windows, &release()).unwrap();
+    expected_from_wxs(&wxs).unwrap();
+    let lines: Vec<&str> = wxs
+        .lines()
+        .map(str::trim)
+        .filter(|l| l.contains("Key=\"Directory") || l.contains("Key=\"Drive"))
+        .collect();
+    assert_eq!(lines.len(), 18, "{lines:#?}");
+    for (class, folder) in [
+        ("Directory", "%1"),
+        ("Drive", "%V\\."),
+        ("Directory\\Background", "%V\\."),
+    ] {
+        let key = format!("Key=\"{class}\\shell\\acme-trove-pack");
+        for wanted in [
+            format!("{key}\" Type=\"string\" Value=\"Pack with Trove\""),
+            format!(
+                "{key}\" Name=\"Icon\" Type=\"string\" Value=\"&quot;[#f001_TroveGui.exe]&quot;,0\""
+            ),
+            format!(
+                "{key}\\command\" Type=\"string\" Value=\"&quot;[#f001_TroveGui.exe]&quot; --pack -- &quot;{folder}&quot;\""
+            ),
+        ] {
+            assert!(
+                lines.iter().any(|l| l.contains(&wanted)),
+                "{wanted}: {lines:#?}"
+            );
+        }
+    }
+    assert!(
+        !wxs.contains("Key=\"Directory\\shell\" ") && !wxs.contains("Key=\"Drive\\shell\" "),
+        "{lines:#?}"
+    );
 }
 
 #[test]
@@ -716,7 +852,7 @@ fn tables(msi: &Path) -> BTreeMap<String, Table> {
     tables
 }
 
-/// WiX 5 builds the file types into plain registry rows under
+/// WiX 5 builds the file types and folder verbs into plain registry rows under
 /// HKEY_CLASSES_ROOT (root 0: HKLM's or HKCU's classes as the install's
 /// scope is), never the advertising tables, and adopt-msi accepts exactly
 /// them; a planted association (another ProgID's command) is refused.
@@ -728,7 +864,7 @@ fn wix_builds_the_types_and_adopt_msi_accepts_them() {
     if !have("msiinfo", &["--version"]) {
         return;
     }
-    let (project, config) = project(TROVE);
+    let (project, config) = project(&with_folder_verbs());
     let out = tempfile::tempdir().unwrap();
     let layouts = program_layouts(&config, "trove", out.path(), true);
     let windows = layouts.iter().find(|l| l.triple == WINDOWS).unwrap();
@@ -768,12 +904,13 @@ fn wix_builds_the_types_and_adopt_msi_accepts_them() {
     // The archive's ProgID, icon, shell and two verbs (a label and a
     // command each), and per extension its OpenWithProgids, default and
     // content type, and the MIME entry (14); the CSV viewer's ProgID, icon,
-    // shell, open (label and command) and OpenWithProgids (6).
+    // shell, open (label and command) and OpenWithProgids (6); each of the
+    // two folder verbs' label, icon and command in three classes (18).
     let keys: Vec<String> = classes
         .iter()
         .map(|r| format!("{}|{}", r["Key"], r.get("Name").map_or("", String::as_str)))
         .collect();
-    assert_eq!(classes.len(), 20, "{keys:#?}");
+    assert_eq!(classes.len(), 38, "{keys:#?}");
     let code = seaworthy::wix::upgrade_code(&config, "trove").unwrap();
     let expected = expected_from_wxs(&wxs).unwrap();
     let found = findings(&expected, &tables, &code);

@@ -104,7 +104,8 @@ jobs:
           for file in /usr/share/mime/packages/acme-viewer.xml \
               /usr/share/icons/hicolor/48x48/mimetypes/application-x-acme-viewer-doc.png \
               /usr/share/icons/hicolor/scalable/mimetypes/application-x-acme-viewer-doc.svg \
-              /usr/share/kio/servicemenus/acme-viewer-inspect.desktop; do
+              /usr/share/kio/servicemenus/acme-viewer-inspect.desktop \
+              /usr/share/kio/servicemenus/acme-viewer-browse.desktop; do
             [ -f "$file" ] || fail "the package installed no $file"
           done
           [ -f "/usr/share/mime/$type.xml" ] \

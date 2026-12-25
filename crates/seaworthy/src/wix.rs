@@ -304,6 +304,49 @@ fn xml(text: &str) -> String {
     wix_text(text)
 }
 
+/// Where Explorer reads a folder's verbs, and how each names the folder on a
+/// command line: a folder, a drive, and the background of an open one.
+///
+/// `%1` and `%V` are the path as it is. A drive's (`C:\`) ends in a
+/// backslash, which would escape the quote after it, so where the path may
+/// be a drive's it is the folder itself (`C:\\.`, `C:\Data\.`): Windows
+/// resolves both to the folder.
+const FOLDER_CLASSES: [(&str, &str); 3] = [
+    ("Directory", "\"%1\""),
+    ("Drive", "\"%V\\.\""),
+    ("Directory\\Background", "\"%V\\.\""),
+];
+
+/// A string value of `HKCR\<key>`, its default one without a `name`.
+fn class_value(key: &str, name: Option<&str>, value: &str, key_path: bool) -> String {
+    format!(
+        "<RegistryValue Root=\"HKCR\" Key=\"{}\"{} Type=\"string\" Value=\"{}\"{} />",
+        xml(key),
+        name.map(|n| format!(" Name=\"{}\"", xml(n)))
+            .unwrap_or_default(),
+        xml(value),
+        if key_path { " KeyPath=\"yes\"" } else { "" }
+    )
+}
+
+/// The command line of `verb` for the launcher `gui` (its file's id), with
+/// `path` (quoted) after `--`; config keeps every other argument to
+/// characters needing no quotes.
+fn verb_command(gui: &str, verb: &crate::config::Verb, path: &str) -> String {
+    let arguments: Vec<&str> = verb
+        .arguments
+        .iter()
+        .map(|a| {
+            if a == crate::config::PATH_PLACEHOLDER {
+                path
+            } else {
+                a.as_str()
+            }
+        })
+        .collect();
+    format!("\"[#{gui}]\" {}", arguments.join(" "))
+}
+
 /// A WiX identifier from a file name: `[A-Za-z0-9_.]`, starting with a
 /// letter or underscore, at most 72 characters.
 fn identifier(prefix: &str, name: &str, n: usize) -> String {
@@ -1681,20 +1724,10 @@ pub fn wxs(
                     component_guid(&format!("FileType\0{progid}"))
                 ),
             );
-            let value = |key: &str, name: Option<&str>, value: &str, key_path: bool| {
-                format!(
-                    "<RegistryValue Root=\"HKCR\" Key=\"{}\"{} Type=\"string\" Value=\"{}\"{} />",
-                    xml(key),
-                    name.map(|n| format!(" Name=\"{}\"", xml(n)))
-                        .unwrap_or_default(),
-                    xml(value),
-                    if key_path { " KeyPath=\"yes\"" } else { "" }
-                )
-            };
-            line(8, &value(progid, None, &ft.name, true));
+            line(8, &class_value(progid, None, &ft.name, true));
             line(
                 8,
-                &value(
+                &class_value(
                     &format!("{progid}\\DefaultIcon"),
                     None,
                     &format!("\"[#{icon}]\",0"),
@@ -1704,7 +1737,7 @@ pub fn wxs(
             let verbs = ft.verbs();
             line(
                 8,
-                &value(
+                &class_value(
                     &format!("{progid}\\shell"),
                     None,
                     &ft.default_verb().id,
@@ -1713,26 +1746,13 @@ pub fn wxs(
             );
             for verb in &verbs {
                 let key = format!("{progid}\\shell\\{}", verb.id);
-                line(8, &value(&key, None, &verb.label, false));
-                // The file in quotes, after --; config keeps every other
-                // argument to characters needing no quotes.
-                let arguments: Vec<&str> = verb
-                    .arguments
-                    .iter()
-                    .map(|a| {
-                        if a == crate::config::PATH_PLACEHOLDER {
-                            "\"%1\""
-                        } else {
-                            a.as_str()
-                        }
-                    })
-                    .collect();
+                line(8, &class_value(&key, None, &verb.label, false));
                 line(
                     8,
-                    &value(
+                    &class_value(
                         &format!("{key}\\command"),
                         None,
-                        &format!("\"[#{gui}]\" {}", arguments.join(" ")),
+                        &verb_command(&gui, verb, "\"%1\""),
                         false,
                     ),
                 );
@@ -1743,7 +1763,7 @@ pub fn wxs(
                 // no empty string.
                 line(
                     8,
-                    &value(
+                    &class_value(
                         &format!(".{extension}\\OpenWithProgids"),
                         Some(progid),
                         &ft.name,
@@ -1751,10 +1771,13 @@ pub fn wxs(
                     ),
                 );
                 if ft.role == crate::config::FileTypeRole::Owner {
-                    line(8, &value(&format!(".{extension}"), None, progid, false));
                     line(
                         8,
-                        &value(
+                        &class_value(&format!(".{extension}"), None, progid, false),
+                    );
+                    line(
+                        8,
+                        &class_value(
                             &format!(".{extension}"),
                             Some("Content Type"),
                             &ft.mime_type,
@@ -1768,7 +1791,7 @@ pub fn wxs(
             {
                 line(
                     8,
-                    &value(
+                    &class_value(
                         &format!("MIME\\Database\\Content Type\\{}", ft.mime_type),
                         Some("Extension"),
                         &format!(".{first}"),
@@ -1778,6 +1801,50 @@ pub fn wxs(
             }
             line(6, "</Component>");
         }
+    }
+    // The folder verbs, under the classes Explorer reads them from: one
+    // component, named for the menu entry's id in a namespace every program
+    // shares.
+    if let Some(desktop) = product
+        .desktop
+        .as_ref()
+        .filter(|d| !d.folder_verbs.is_empty())
+    {
+        let gui = gui_launcher_id.ok_or_else(|| {
+            DistError::Config(format!(
+                "product {id}'s Windows layout has no gui launcher for its folder verbs"
+            ))
+        })?;
+        line(
+            6,
+            &format!(
+                "<Component Id=\"FolderVerbs\" Directory=\"InstallDir\" Guid=\"{}\" Bitness=\"always64\">",
+                component_guid("FolderVerbs")
+            ),
+        );
+        let app_id = desktop.app_id(config, id);
+        let mut key_path = true;
+        for verb in &desktop.folder_verbs {
+            for (class, folder) in FOLDER_CLASSES {
+                let key = format!("{class}\\shell\\{app_id}-{}", verb.id);
+                line(8, &class_value(&key, None, &verb.label, key_path));
+                key_path = false;
+                line(
+                    8,
+                    &class_value(&key, Some("Icon"), &format!("\"[#{gui}]\",0"), false),
+                );
+                line(
+                    8,
+                    &class_value(
+                        &format!("{key}\\command"),
+                        None,
+                        &verb_command(&gui, verb, folder),
+                        false,
+                    ),
+                );
+            }
+        }
+        line(6, "</Component>");
     }
     line(4, "</Feature>");
     line(2, "</Package>");

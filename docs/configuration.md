@@ -283,6 +283,7 @@ drop every directive. See [services.md](services.md) for what each platform's re
 | `categories` | `["Utility"]` | The `.desktop` entry's `Categories`: at least one freedesktop main category. |
 | `keywords` | `[]` | The `.desktop` entry's `Keywords`. |
 | `mime-types` | `[]` | The `.desktop` entry's `MimeType`: the media types the app opens (`["inode/directory"]` for folders), which file managers offer it for, beside its file types' (`[[product.<id>.file-types]]`, which define their own). With any, `Exec` takes the file it's opened with after `--` (`-- %f`: one per launch, so an app that takes one path starts once per file picked, and the path is never read as an option). |
+| `folder-verbs` | `[]` | What file managers' menus offer on a folder, beside "Open With": tables of `id`, `label` and `arguments` as a file type's `verbs` have them, never `default` (at most 8). `[{ id = "scan", label = "Scan with Acme", arguments = ["--", "{path}"] }]`. Needs an `msi` output or a Linux package ([packaging.md](packaging.md#folder-verbs)). |
 | `wm-class` | — | `StartupWMClass`: the window class (X11) or app id (Wayland) the app's windows carry. |
 
 `[product.<id>.macos]` (required with a macOS output; `icon`, `category` and `localizations`

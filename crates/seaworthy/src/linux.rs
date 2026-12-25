@@ -331,6 +331,9 @@ pub const MIME_PACKAGES_DIR: &str = "/usr/share/mime/packages";
 /// menus packages install.
 pub const SERVICE_MENUS_DIR: &str = "/usr/share/kio/servicemenus";
 
+/// A folder's media type (shared-mime-info).
+const FOLDER_TYPE: &str = "inode/directory";
+
 /// Every media type the menu entry opens: `desktop.mime-types`, then each
 /// file type's.
 fn mime_types(product: &Product, desktop: &Desktop) -> Vec<String> {
@@ -470,8 +473,10 @@ pub fn mime_info(product: &Product) -> Option<String> {
 }
 
 /// KDE service menus for the file types' verbs other than the default
-/// (the menu entry's): `(verb id, file)`, one per verb id (`config` makes
-/// one id mean one action), each for every type that has it. A service
+/// (the menu entry's) and the folder verbs (`inode/directory`): `(verb id,
+/// file)`, one per verb id (`config` makes one id mean one action), each for
+/// every type that has it. A folder's is in the menu itself
+/// (`X-KDE-Priority=TopLevel`), not under its "Actions". A service
 /// menu's `Exec` follows the desktop entry's rules (the launcher, the
 /// verb's arguments, `%f` after `--`). desktop-file-validate doesn't read
 /// `Type=Service` files, so they're generated from validated parts only.
@@ -481,14 +486,19 @@ pub fn mime_info(product: &Product) -> Option<String> {
 pub fn service_menus(product: &Product, exec: &str, icon: Option<&str>) -> Vec<(String, String)> {
     let mut verbs: std::collections::BTreeMap<String, (crate::config::Verb, Vec<String>)> =
         std::collections::BTreeMap::new();
-    for ft in &product.file_types {
-        for verb in ft.verbs().into_iter().filter(|v| !v.default) {
-            verbs
-                .entry(verb.id.clone())
-                .or_insert_with(|| (verb, Vec::new()))
-                .1
-                .push(ft.mime_type.clone());
-        }
+    let typed = product
+        .file_types
+        .iter()
+        .flat_map(|ft| ft.verbs().into_iter().map(|v| (v, ft.mime_type.clone())))
+        .filter(|(verb, _)| !verb.default);
+    let folder_verbs = product.desktop.iter().flat_map(|d| &d.folder_verbs);
+    let folders = folder_verbs.map(|v| (v.clone(), FOLDER_TYPE.to_owned()));
+    for (verb, mime_type) in typed.chain(folders) {
+        verbs
+            .entry(verb.id.clone())
+            .or_insert_with(|| (verb, Vec::new()))
+            .1
+            .push(mime_type);
     }
     verbs
         .into_iter()
@@ -496,7 +506,11 @@ pub fn service_menus(product: &Product, exec: &str, icon: Option<&str>) -> Vec<(
             let mut text = String::from("[Desktop Entry]\nType=Service\n");
             text.push_str(&format!("MimeType={};\n", mime_types.join(";")));
             text.push_str(&format!("Actions={id};\n"));
-            text.push_str("X-KDE-ServiceTypes=KonqPopupMenu/Plugin\n\n");
+            text.push_str("X-KDE-ServiceTypes=KonqPopupMenu/Plugin\n");
+            if mime_types.iter().any(|m| m == FOLDER_TYPE) {
+                text.push_str("X-KDE-Priority=TopLevel\n");
+            }
+            text.push('\n');
             text.push_str(&format!("[Desktop Action {id}]\n"));
             text.push_str(&format!("Name={}\n", entry_string(&verb.label)));
             if let Some(icon) = icon {

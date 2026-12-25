@@ -865,7 +865,8 @@ pub struct Uti {
     pub conforms_to: Vec<String>,
 }
 
-/// A file manager action on a file type (`verbs`).
+/// A file manager action on a file type (`verbs`) or a folder
+/// (`desktop.folder-verbs`).
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 #[serde(deny_unknown_fields, rename_all = "kebab-case")]
 pub struct Verb {
@@ -873,11 +874,12 @@ pub struct Verb {
     pub id: String,
     /// What the menu shows (`Extract here`).
     pub label: String,
-    /// The action a double-click takes: exactly one verb per type.
+    /// The action a double-click takes: exactly one verb per type, and no
+    /// folder verb.
     #[serde(default)]
     pub default: bool,
     /// The program's arguments, ending with `"--"` and `"{path}"` (the
-    /// file), so nothing after `--` is ever read as an option: every other
+    /// file or folder), so nothing after `--` is ever read as an option: every other
     /// argument of `[A-Za-z0-9_.,:=+@/-]`, at most 64 bytes, at most 16.
     pub arguments: Vec<String>,
 }
@@ -1296,6 +1298,14 @@ pub struct Desktop {
     /// file a user picks rather than refusing the rest).
     #[serde(default)]
     pub mime_types: Vec<String>,
+    /// What file managers' menus offer on a folder (`folder-verbs`): in
+    /// Explorer on a folder, a drive and the background of an open folder,
+    /// in KDE's Dolphin on a folder and in an open one. None is ever the
+    /// `default`: a double-click opens a folder. (GNOME's Files and others
+    /// have no such menu a package can add to: `mime-types` with
+    /// `inode/directory` offers the app under "Open With" there.)
+    #[serde(default)]
+    pub folder_verbs: Vec<Verb>,
     /// The `.desktop` entry's `StartupWMClass`: the window class (X11) or
     /// app id (Wayland) the app's windows carry, so a dock groups them
     /// under the entry (winit: the `app_id`/`name` it sets).
@@ -2136,6 +2146,31 @@ fn is_verb_id(text: &str) -> bool {
     text.len() <= 32
         && bytes.next().is_some_and(|b| b.is_ascii_lowercase())
         && bytes.all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
+}
+
+/// What's wrong with `verb`, one of `verbs` (its index `i`), if anything:
+/// its id, its label, its arguments.
+fn verb_problem(verbs: &[Verb], i: usize, verb: &Verb) -> Option<String> {
+    let twice = verbs
+        .get(..i)
+        .unwrap_or_default()
+        .iter()
+        .any(|v| v.id == verb.id);
+    if !is_verb_id(&verb.id) || twice {
+        return Some(format!(
+            "{:?} must be an id of [a-z][a-z0-9-]*, at most 32 bytes, each once",
+            verb.id
+        ));
+    }
+    if !is_type_label(&verb.label) {
+        return Some(format!(
+            "{}'s label must be 1 to 128 characters of text, without control characters or $ [ ] {{ }} % \" \\ ; < > &",
+            verb.id
+        ));
+    }
+    verb_arguments(&verb.arguments)
+        .err()
+        .map(|why| format!("{}: {why}", verb.id))
 }
 
 /// A verb's arguments: at most 16, ending with `--` and the file's
@@ -3770,32 +3805,9 @@ impl Config {
                 return Err(at("verbs", "exactly one is the default"));
             }
             for (i, verb) in verbs.iter().enumerate() {
-                if !is_verb_id(&verb.id)
-                    || verbs
-                        .get(..i)
-                        .unwrap_or_default()
-                        .iter()
-                        .any(|v| v.id == verb.id)
-                {
-                    return Err(at(
-                        "verbs",
-                        &format!(
-                            "{:?} must be an id of [a-z][a-z0-9-]*, at most 32 bytes, each once",
-                            verb.id
-                        ),
-                    ));
+                if let Some(problem) = verb_problem(&verbs, i, verb) {
+                    return Err(at("verbs", &problem));
                 }
-                if !is_type_label(&verb.label) {
-                    return Err(at(
-                        "verbs",
-                        &format!(
-                            "{}'s label must be 1 to 128 characters of text, without control characters or $ [ ] {{ }} % \" \\ ; < > &",
-                            verb.id
-                        ),
-                    ));
-                }
-                verb_arguments(&verb.arguments)
-                    .map_err(|why| at("verbs", &format!("{}: {why}", verb.id)))?;
                 if verb.default {
                     match &default_arguments {
                         Some(arguments) if *arguments != verb.arguments => {
@@ -3820,6 +3832,53 @@ impl Config {
                         ),
                     ));
                 }
+            }
+        }
+        Ok(())
+    }
+
+    /// `desktop.folder-verbs`: only with an installer that registers them
+    /// (an MSI, a Linux package); at most 8, each well formed, none the
+    /// default, and none sharing its id with a file type's verb that does
+    /// something else (a KDE service menu is one file per id).
+    fn validate_folder_verbs(&self, p: &Product, desktop: &Desktop) -> Result<(), String> {
+        let verbs = &desktop.folder_verbs;
+        if verbs.is_empty() {
+            return Ok(());
+        }
+        if !p
+            .outputs
+            .iter()
+            .any(|o| matches!(o, Output::Msi | Output::Deb | Output::Rpm | Output::Pacman))
+        {
+            return Err(
+                "set, but only an msi output or a Linux package (deb, rpm, pacman) registers them"
+                    .to_owned(),
+            );
+        }
+        if verbs.len() > 8 {
+            return Err("at most 8".to_owned());
+        }
+        for (i, verb) in verbs.iter().enumerate() {
+            if let Some(problem) = verb_problem(verbs, i, verb) {
+                return Err(problem);
+            }
+            if verb.default {
+                return Err(format!(
+                    "{}: a folder verb is never the default (a double-click opens the folder)",
+                    verb.id
+                ));
+            }
+            let elsewhere = p
+                .file_types
+                .iter()
+                .flat_map(FileType::verbs)
+                .find(|v| !v.default && v.id == verb.id);
+            if elsewhere.is_some_and(|v| v.label != verb.label || v.arguments != verb.arguments) {
+                return Err(format!(
+                    "{}: a file type's verb of that id says otherwise; one id, one action (its file manager entry is one)",
+                    verb.id
+                ));
             }
         }
         Ok(())
@@ -4306,6 +4365,8 @@ impl Config {
                     ));
                 }
             }
+            self.validate_folder_verbs(p, desktop)
+                .map_err(|why| at("desktop.folder-verbs", &why))?;
             if let Some(class) = &desktop.wm_class
                 && (class.is_empty()
                     || class.len() > 255

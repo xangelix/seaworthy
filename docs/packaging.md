@@ -561,6 +561,29 @@ splits as a shell would, and documents no quoting of it.
 A product's file types are its alone in a `seaworthy.toml` (two products registering `.trove` would
 each take it from the other, and one's removal would remove the other's), unless the two conflict.
 
+### Folder verbs
+
+`desktop.folder-verbs` adds the `gui` program to the menu a file manager shows for a folder. Each verb
+starts the launcher with the folder after `--`.
+
+| | Where | What is written |
+|---|---|---|
+| Windows (MSI) | Explorer: a folder, a drive, and the background of an open folder | `HKCR\Directory\shell\<app-id>-<verb>`, `HKCR\Drive\shell\…` and `HKCR\Directory\Background\shell\…`: the label, `Icon` (the launcher's own) and `command` |
+| Linux (deb, rpm, pacman) | KDE's Dolphin: a folder, and inside an open one | `/usr/share/kio/servicemenus/<app-id>-<verb>.desktop` for `inode/directory`, in the menu itself (`X-KDE-Priority=TopLevel`) |
+| macOS | — | Finder hands an app its folders as an Apple event, not a command line |
+
+Windows 11 lists these verbs under "Show more options" (its short menu takes only packaged apps'
+commands). GNOME's Files, Thunar and others have no folder menu a package can add an entry to: they offer
+the program under "Open With" when `mime-types` has `inode/directory`.
+
+On Windows a folder arrives as `"%1"`, and a drive or an open folder as `"%V\."`: a drive's path ends in a
+backslash (`C:\`), which would escape the closing quote. The program gets `C:\\.`, the same folder to
+every Windows API; one that shows or compares paths should resolve it first (`std::fs::canonicalize`).
+
+The verbs are plain `HKCR` values in the install's own scope, like the file types', under keys named for
+the product's `app-id`, so they never replace another program's. None can be a default: a double-click
+opens a folder.
+
 ### Release versions
 
 A release is a version and a sequence (the pipeline's counter). The version is `MAJOR.MINOR.PATCH`,
