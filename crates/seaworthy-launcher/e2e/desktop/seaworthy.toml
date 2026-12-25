@@ -57,6 +57,9 @@ linux-icons = ["icons/viewer-48.png", "icons/viewer.svg"]
 windows-icon = "icons/viewer.ico"
 desktop-shortcut = true
 categories = ["Utility"]
+# On a folder's menu: Explorer's on folders, drives and an open folder's
+# background, and a KDE service menu.
+folder-verbs = [{ id = "browse", label = "Browse with Acme Viewer", arguments = ["--", "{path}"] }]
 
 [product.viewer.macos]
 bundle-id = "com.example.acme.viewer"

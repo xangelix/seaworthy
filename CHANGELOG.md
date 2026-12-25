@@ -46,6 +46,9 @@ take, and one strict policy admits more than it did; both are below.
   crates' cryptography (`seaworthy-crypto-declarations:1`), written as lower-confidence assets.
   Binaries of one artifact that describe a use differently (a FIPS core beside a standard build's
   helper) each get their own asset (`use:<path>@<install path>`), not a refusal.
+- **`desktop.folder-verbs`**: entries in the menu file managers show for a folder ("Scan with Acme"),
+  registered by the MSI (Explorer: folders, drives and an open folder's background) and the Linux
+  packages (a KDE service menu). [docs/packaging.md](docs/packaging.md#folder-verbs) has the details.
 
 ## 1.0.0 (2026-12-11)
 

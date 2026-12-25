@@ -20,7 +20,8 @@
 #              document type under HKLM\SOFTWARE\Classes: .acmeview's ProgID, content
 #              type and OpenWithProgids, the ProgID's icon and its open and inspect
 #              verbs starting the launcher with the file after --, and HKEY_CLASSES_ROOT (the
-#              merged view programs read) resolving both
+#              merged view programs read) resolving both; the browse verb on folders, drives
+#              and folder backgrounds there too
 #   launch     the installed launcher picks a core and runs it (core=...); the launcher
 #              carries its own icon and manifest (e2e/demo's build.rs), so Windows'
 #              loader checks the tree the version stamp rebuilt
@@ -264,6 +265,12 @@ function Assert-Installed([string]$Version, [string]$Scope = 'machine') {
 # icon (the installed .ico) and verbs (the launcher, the file in quotes after --).
 $DocExtension = '.acmeview'
 $DocProgId = 'Acme.ViewerDocument'
+$FolderVerb = 'acme-viewer-browse'
+$FolderVerbKeys = [ordered]@{
+    'Directory'            = '%1'
+    'Drive'                = '%V\.'
+    'Directory\Background' = '%V\.'
+}
 function Assert-FileType([string]$Scope) {
     $at = $Scopes[$Scope]
     $launcher = Join-Path $at.InstallDir "$Executable.exe"
@@ -291,6 +298,16 @@ function Assert-FileType([string]$Scope) {
     Assert-True ($null -ne $open -and "$($open.Data)" -eq "`"$launcher`" -- `"%1`"") "HKEY_CLASSES_ROOT opens $DocExtension with '$(if ($open) { $open.Data })'"
     $other = @{ machine = 'user'; user = 'machine' }[$Scope]
     Assert-True (-not (Test-Path -LiteralPath "$($Scopes[$other].Classes)\$DocProgId")) "nothing registers $DocProgId in $($Scopes[$other].Classes)"
+    # The folder verb (`desktop.folder-verbs`), beside whatever else those classes hold. A
+    # drive's path ends in a backslash, which must not meet the quote after it.
+    foreach ($class in $FolderVerbKeys.Keys) {
+        $key = "$classes\$class\shell\$FolderVerb"
+        $label = Get-Value $key ''
+        Assert-True ($null -ne $label -and "$($label.Data)" -eq 'Browse with Acme Viewer') "$key is '$(if ($label) { $label.Data })'"
+        $command = Get-Value "Registry::HKEY_CLASSES_ROOT\$class\shell\$FolderVerb\command" ''
+        $wanted = "`"$launcher`" -- `"$($FolderVerbKeys[$class])`""
+        Assert-True ($null -ne $command -and "$($command.Data)" -eq $wanted) "$class\shell\$FolderVerb runs '$(if ($command) { $command.Data })', not '$wanted'"
+    }
 }
 
 # The product's removal: everything the install put in `Scope` gone.
@@ -303,6 +320,10 @@ function Assert-Removed([string]$Scope) {
     Assert-True (-not $left -or -not ($left.PSObject.Properties.Name -contains 'StartMenuShortcut')) 'the shortcuts registry values are gone'
     Assert-True ($null -eq (Get-Value "$($at.Hive)\$werKey" "$Executable.exe")) "the WER exclusion in $($at.Hive) is gone"
     foreach ($key in @("$($at.Classes)\$DocProgId", "$($at.Classes)\$DocExtension")) {
+        Assert-True (-not (Test-Path -LiteralPath $key)) "$key is gone"
+    }
+    foreach ($class in $FolderVerbKeys.Keys) {
+        $key = "$($at.Classes)\$class\shell\$FolderVerb"
         Assert-True (-not (Test-Path -LiteralPath $key)) "$key is gone"
     }
 }
